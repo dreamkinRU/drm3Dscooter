@@ -79,6 +79,15 @@ export const PART_ALIASES: Record<string, string[]> = {
   rear_fender: ['rearfender', 'fender', 'mudguard', 'крыло'],
 };
 
+/** Пробует имена по очереди (меш, его родители, материал) и возвращает первую найденную деталь. */
+export function resolvePartFromNames(catalog: PartsCatalog, names: string[]): PartInfo | null {
+  for (const name of names) {
+    const info = resolvePart(catalog, name);
+    if (info) return info;
+  }
+  return null;
+}
+
 /**
  * Fuzzy-поиск детали: если точного совпадения нет, ищет ключевое слово каталога
  * в имени меша ('Front Wheel' -> front_wheel, 'Battery Pack.001' -> battery_pack).

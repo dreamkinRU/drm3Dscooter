@@ -256,3 +256,31 @@ test('zip с именем меша вида front_tire_surface001_Plane002 ра�
   // нераспознанный Cube попадает в подсказку
   await expect(page.getByTestId('upload-status')).not.toContainText('найдены');
 });
+
+test('ручной маппинг: меши с дублирующимся именем "mesh" назначаются деталям по индексу', async ({ page }) => {
+  await page.goto('/');
+
+  const obj =
+    'o mesh\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' +
+    'o mesh\nv 2 0 0\nv 3 0 0\nv 2 1 0\nf 1 2 3\n';
+  const zip = zipSync({ 'source/scooter.zip': zipSync({ 'model.obj': strToU8(obj) }) });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'generic.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
+  });
+
+  const status = page.getByTestId('upload-status');
+  await expect(status).toContainText('не распознаны');
+  await expect(status).toContainText('найдены: mesh');
+
+  // панель маппинга: две строки (оба меша названы 'mesh')
+  const selects = page.locator('#mapping-list select');
+  await expect(selects).toHaveCount(2);
+  await selects.first().selectOption('deck');
+  await page.getByTestId('mapping-apply').click();
+
+  await expect(status).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveText('Дека');
+  await expect(page.locator('#mapping-block')).toBeHidden();
+});

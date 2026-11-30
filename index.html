@@ -17,6 +17,11 @@
           <input id="model-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
           <p id="upload-status" class="hint" data-testid="upload-status"></p>
         </div>
+        <div id="mapping-block" hidden>
+          <p class="hint">Детали не распознаны — сопоставьте меши вручную:</p>
+          <div id="mapping-list"></div>
+          <button id="mapping-apply" type="button" data-testid="mapping-apply">Применить</button>
+        </div>
         <ul id="parts-list" data-testid="parts-list"></ul>
       </aside>
       <main id="viewer-container" data-testid="viewer"></main>

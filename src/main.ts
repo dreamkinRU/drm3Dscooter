@@ -9,6 +9,9 @@ const detailsEl = document.querySelector<HTMLElement>('#part-details');
 const uploadButtonEl = document.querySelector<HTMLButtonElement>('#upload-model');
 const fileInputEl = document.querySelector<HTMLInputElement>('#model-file-input');
 const uploadStatusEl = document.querySelector<HTMLElement>('#upload-status');
+const mappingBlockEl = document.querySelector<HTMLElement>('#mapping-block');
+const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
+const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
 
 if (
   !container ||
@@ -16,11 +19,14 @@ if (
   !detailsEl ||
   !uploadButtonEl ||
   !fileInputEl ||
-  !uploadStatusEl
+  !uploadStatusEl ||
+  !mappingBlockEl ||
+  !mappingListEl ||
+  !mappingApplyEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
-      '#upload-model, #model-file-input, #upload-status',
+      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply',
   );
 }
 
@@ -31,6 +37,9 @@ const detailsView = detailsEl;
 const uploadButton = uploadButtonEl;
 const fileInput = fileInputEl;
 const uploadStatus = uploadStatusEl;
+const mappingBlock = mappingBlockEl;
+const mappingList = mappingListEl;
+const mappingApply = mappingApplyEl;
 
 const viewer = new Viewer(container, {
   onPartSelect: (partId) => {
@@ -70,6 +79,7 @@ function setupUpload(): void {
 }
 
 async function handleModelUpload(file: File): Promise<void> {
+  hideMappingPanel();
   setUploadStatus(`Загружаю «${file.name}»…`);
   try {
     const model = await viewer.loadModelFile(file);
@@ -84,6 +94,7 @@ async function handleModelUpload(file: File): Promise<void> {
       setUploadStatus(
         `Модель загружена, но детали не распознаны: проверьте имена мешей${names ? ` (найдены: ${names})` : ''}`,
       );
+      showMappingPanel();
     }
   } catch (error) {
     console.error('Не удалось загрузить модель:', error);
@@ -97,6 +108,54 @@ function setUploadStatus(message: string): void {
   uploadStatus.textContent = message;
 }
 
+/** Панель ручного сопоставления мешей модели деталям каталога (когда авто-распознавание не сработало). */
+function showMappingPanel(): void {
+  mappingList.textContent = '';
+  const selects: HTMLSelectElement[] = [];
+  for (const mesh of viewer.getMeshList()) {
+    const row = document.createElement('label');
+    row.className = 'mapping-row';
+    const label = document.createElement('span');
+    label.textContent = `#${mesh.index} ${mesh.name || '(без имени)'}`;
+    const select = document.createElement('select');
+    select.dataset.meshIndex = String(mesh.index);
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = '— не деталь —';
+    select.appendChild(empty);
+    for (const part of Object.values(demoCatalog) as PartInfo[]) {
+      const option = document.createElement('option');
+      option.value = part.id;
+      option.textContent = part.name;
+      select.appendChild(option);
+    }
+    row.append(label, select);
+    mappingList.appendChild(row);
+    selects.push(select);
+  }
+  mappingApply.onclick = () => {
+    const mapping: Record<number, string> = {};
+    for (const select of selects) {
+      if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
+    }
+    viewer.applyPartMapping(demoCatalog, mapping);
+    attachHotspots();
+    viewer.requestRender();
+    const recognized = viewer.getRegisteredPartIds().length;
+    if (recognized > 0) {
+      setUploadStatus(`Готово: распознано деталей — ${recognized}`);
+      hideMappingPanel();
+    } else {
+      setUploadStatus('Маппинг не применён: выберите хотя бы одну деталь');
+    }
+  };
+  mappingBlock.hidden = false;
+}
+
+function hideMappingPanel(): void {
+  mappingBlock.hidden = true;
+}
+
 async function loadModel(): Promise<void> {
   const modelUrl = 'models/scooter.glb';
   try {
@@ -104,6 +163,7 @@ async function loadModel(): Promise<void> {
     if (probe.ok) {
       const model = await viewer.loadGLB(modelUrl);
       viewer.registerParts(demoCatalog, model);
+      if (viewer.getRegisteredPartIds().length === 0) showMappingPanel();
     } else {
       showPlaceholder();
     }

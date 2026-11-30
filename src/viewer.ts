@@ -7,7 +7,7 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
-import { resolvePart, type PartsCatalog } from './parts';
+import { resolvePartFromNames, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 import { detectModelFormat } from './model-format';
 import {
@@ -282,6 +282,41 @@ export class Viewer {
     return Array.from(names);
   }
 
+  /** Все меши модели по порядку обхода (для ручного маппинга: индекс + имя). */
+  getMeshList(): { index: number; name: string }[] {
+    const list: { index: number; name: string }[] = [];
+    this.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) list.push({ index: list.length, name: mesh.name });
+    });
+    return list;
+  }
+
+  /**
+   * Ручной маппинг мешей (по индексу из getMeshList) на детали каталога:
+   * выставляет userData.partId и перерегистрирует части с нуля.
+   */
+  applyPartMapping(catalog: PartsCatalog, mapping: Record<number, string>): void {
+    if (!this.modelRoot) return;
+    const meshes: THREE.Mesh[] = [];
+    this.modelRoot.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) meshes.push(mesh);
+    });
+    meshes.forEach((mesh, index) => {
+      const partId = mapping[index];
+      if (partId) mesh.userData.partId = partId;
+      else delete mesh.userData.partId;
+    });
+    this.parts.clear();
+    this.pickables.length = 0;
+    for (const hotspot of this.hotspots) hotspot.element.remove();
+    this.hotspots.length = 0;
+    this.registerParts(catalog, this.modelRoot);
+    this.selectPart(null);
+    this.requestRender();
+  }
+
   /**
    * Регистрирует детали по каталогу: каждый меш с распознанным именем
    * становится кликабельным, для него строится BVH и изолируется материал.
@@ -378,13 +413,20 @@ export class Viewer {
   }
 
   private detectPartId(catalog: PartsCatalog, mesh: THREE.Mesh): string | null {
-    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const names = [mesh.name, mesh.parent?.name ?? '', material?.name ?? ''];
-    for (const name of names) {
-      const info = resolvePart(catalog, name);
-      if (info) return info.id;
+    // Кандидаты: имя меша, имена всех родителей до корня (узлы glTF/FBX часто названы осмысленно),
+    // имена материалов
+    const names: string[] = [];
+    let node: THREE.Object3D | null = mesh;
+    while (node) {
+      if (node.name) names.push(node.name);
+      node = node.parent;
     }
-    return null;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (material?.name) names.push(material.name);
+    }
+    const info = resolvePartFromNames(catalog, names);
+    return info?.id ?? null;
   }
 
   private readonly loop = (): void => {

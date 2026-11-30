@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoCatalog, normalizeForMatch, normalizeMeshName, resolvePart, resolvePartFuzzy } from '../../src/parts';
+import { demoCatalog, normalizeForMatch, normalizeMeshName, resolvePart, resolvePartFromNames, resolvePartFuzzy } from '../../src/parts';
 
 describe('normalizeMeshName', () => {
   it('приводит к нижнему регистру', () => {
@@ -99,5 +99,14 @@ describe('resolvePartFuzzy: реальные имена из сторонних 
     expect(resolvePart(demoCatalog, 'Grip_L')?.id).toBe('handlebar');
     expect(resolvePart(demoCatalog, 'Board')?.id).toBe('deck');
     expect(resolvePart(demoCatalog, 'LED_strip')?.id).toBe('front_light');
+  });
+});
+
+describe('resolvePartFromNames', () => {
+  it('берёт первую подходящую деталь из списка имён (меш -> родители -> материал)', () => {
+    expect(resolvePartFromNames(demoCatalog, ['mesh', 'Wheel_F', 'Rubber'])?.id).toBe('front_wheel');
+    expect(resolvePartFromNames(demoCatalog, ['mesh', 'tire_material'])?.id ?? null).toBeNull();
+    expect(resolvePartFromNames(demoCatalog, [])).toBeNull();
+    expect(resolvePartFromNames(demoCatalog, ['mesh', 'Deck'])?.id).toBe('deck');
   });
 });
