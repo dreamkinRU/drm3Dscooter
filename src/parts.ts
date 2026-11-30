@@ -1,0 +1,108 @@
+/**
+ * Карта деталей: ключ — нормализованное имя детали (id),
+ * по которому находятся меши в модели (конвенция имён Blender).
+ */
+export interface PartInfo {
+  id: string;
+  name: string;
+  description: string;
+  /** Артикул запчасти, если каталог используется как магазин */
+  articul?: string;
+  /** Технические характеристики вида "ключ → значение" */
+  specs?: Record<string, string>;
+}
+
+export type PartsCatalog = Record<string, PartInfo>;
+
+/**
+ * Приводит имя меша к каноническому виду:
+ * 'Battery_Pack.001' -> 'battery_pack', 'front_wheel_1' -> 'front_wheel'.
+ */
+export function normalizeMeshName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\.[0-9]{3}$/, '') // суффиксы копий Blender: Cube.001
+    .replace(/[_-]?\d+$/, ''); // хвостовые индексы: battery_pack_1
+}
+
+/** Находит деталь в каталоге по имени меша (или узла) модели. */
+export function resolvePart(catalog: PartsCatalog, meshName: string): PartInfo | null {
+  return catalog[normalizeMeshName(meshName)] ?? null;
+}
+
+/**
+ * Демонстрационный каталог: самокат-плейсхолдер и отправная точка
+ * для реальной модели. Ключи = имена деталей в Blender.
+ */
+export const demoCatalog: PartsCatalog = {
+  deck: {
+    id: 'deck',
+    name: 'Дека',
+    description:
+      'Опорная платформа самоката, на которой стоит райдер. От её жёсткости зависит управляемость и комфорт на неровностях.',
+    articul: 'SC-DCK-01',
+    specs: {
+      Материал: 'Алюминий 6061',
+      Покрытие: 'Противоскользящее',
+    },
+  },
+  battery_pack: {
+    id: 'battery_pack',
+    name: 'Аккумулятор',
+    description:
+      'Съёмная батарея в корпусе под декой. Отвечает за запас хода; снимается для зарядки дома.',
+    articul: 'SC-BAT-01',
+    specs: {
+      Ёмкость: '184 Вт·ч',
+      Напряжение: '36 В',
+    },
+  },
+  stem: {
+    id: 'stem',
+    name: 'Рулевая стойка',
+    description:
+      'Соединяет руль с передним колесом. Чаще всего складная, с механизмом фиксации в двух положениях.',
+    articul: 'SC-STM-01',
+    specs: {
+      Высота: '95 см',
+      Складной: 'Да',
+    },
+  },
+  handlebar: {
+    id: 'handlebar',
+    name: 'Руль',
+    description:
+      'Поперечина с грипсами, тормозной ручкой и кнопкой выбора режима. Определяет посадку и контроль.',
+    articul: 'SC-HDL-01',
+  },
+  front_wheel: {
+    id: 'front_wheel',
+    name: 'Переднее колесо',
+    description:
+      'Ведущее колесо с мотор-колесом и шиной. Через него реализуется тяга и основной тормоз.',
+    articul: 'SC-WHL-F01',
+    specs: {
+      Диаметр: '8.5"',
+      Мотор: '350 Вт',
+    },
+  },
+  rear_wheel: {
+    id: 'rear_wheel',
+    name: 'Заднее колесо',
+    description: 'Ведомое колесо с дисковым тормозом. Отвечает за стабильность и торможение.',
+    articul: 'SC-WHL-R01',
+  },
+  front_light: {
+    id: 'front_light',
+    name: 'Фара',
+    description: 'Передняя LED-фара и габарит. Питается от основной батареи, включается с приборкой.',
+    articul: 'SC-LGT-01',
+  },
+  rear_fender: {
+    id: 'rear_fender',
+    name: 'Заднее крыло',
+    description: 'Крыло над задним колесом: закрывает от брызг и защищает одежду от грязи.',
+    articul: 'SC-FND-01',
+  },
+};
