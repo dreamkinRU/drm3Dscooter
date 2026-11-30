@@ -47,25 +47,28 @@ test('выбор детали в списке плавно наводит кам
   await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
 });
 
-test('взрыв-схема: слайдер разводит детали, хотспот уезжает', async ({ page }) => {
+test('взрыв-схема: слайдер разводит детали, хотспот уезжает и возвращается', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.hotspot')).toHaveCount(8);
 
   const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
-  const readTransform = () => handlebarHotspot.evaluate((el) => el.style.transform);
+  const readXY = async () => {
+    const t = await handlebarHotspot.evaluate((el) => el.style.transform);
+    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(t);
+    return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : null;
+  };
+  const dist = (a: { x: number; y: number } | null, b: { x: number; y: number } | null) =>
+    a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity;
 
-  const before = await readTransform();
+  // ждём первый рендер: хотспот спозиционирован (без fixed-timeout)
+  await expect.poll(async () => await readXY()).not.toBeNull();
+  const before = await readXY();
+
   await page.getByTestId('explode-range').fill('100');
-  await page.waitForTimeout(900); // анимация ~0.6с
-  const after = await readTransform();
+  await expect.poll(async () => dist(await readXY(), before)).toBeGreaterThan(5);
 
-  expect(before).not.toBe(after);
-
-  // обратно
   await page.getByTestId('explode-range').fill('0');
-  await page.waitForTimeout(900);
-  const restored = await readTransform();
-  expect(restored).toBe(before);
+  await expect.poll(async () => dist(await readXY(), before)).toBeLessThan(1);
 });
 
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
