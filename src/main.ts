@@ -13,9 +13,14 @@ if (!container || !listEl || !detailsEl) {
   );
 }
 
+// Ненулевые алиасы: тип, суженный проверкой выше, фиксируется в объявлении
+// и корректно работает внутри замыканий и function-деклараций.
+const listView = listEl;
+const detailsView = detailsEl;
+
 const viewer = new Viewer(container, {
   onPartSelect: (partId) => {
-    for (const li of Array.from(listEl.children) as HTMLElement[]) {
+    for (const li of Array.from(listView.children) as HTMLElement[]) {
       li.classList.toggle('active', li.dataset.partId === partId);
     }
     renderDetails(partId);
@@ -26,7 +31,7 @@ buildPartsList();
 void loadModel();
 
 function buildPartsList(): void {
-  listEl.textContent = '';
+  listView.textContent = '';
   const seen = new Set<string>();
   for (const part of Object.values(demoCatalog) as PartInfo[]) {
     if (seen.has(part.id)) continue;
@@ -35,7 +40,7 @@ function buildPartsList(): void {
     li.dataset.partId = part.id;
     li.textContent = part.name;
     li.addEventListener('click', () => viewer.selectPart(part.id, { focus: true }));
-    listEl.appendChild(li);
+    listView.appendChild(li);
   }
 }
 
@@ -69,12 +74,12 @@ function showPlaceholder(): void {
 }
 
 function renderDetails(partId: string | null): void {
-  detailsEl.textContent = '';
+  detailsView.textContent = '';
   if (!partId) {
     const hint = document.createElement('p');
     hint.className = 'hint';
     hint.textContent = 'Выберите деталь в списке или кликните по ней на модели';
-    detailsEl.appendChild(hint);
+    detailsView.appendChild(hint);
     return;
   }
 
@@ -83,11 +88,11 @@ function renderDetails(partId: string | null): void {
 
   const title = document.createElement('h2');
   title.textContent = part.name;
-  detailsEl.appendChild(title);
+  detailsView.appendChild(title);
 
   const description = document.createElement('p');
   description.textContent = part.description;
-  detailsEl.appendChild(description);
+  detailsView.appendChild(description);
 
   if (part.specs) {
     const dl = document.createElement('dl');
@@ -98,13 +103,13 @@ function renderDetails(partId: string | null): void {
       dd.textContent = value;
       dl.append(dt, dd);
     }
-    detailsEl.appendChild(dl);
+    detailsView.appendChild(dl);
   }
 
   if (part.articul) {
     const badge = document.createElement('span');
     badge.className = 'badge';
     badge.textContent = `Артикул: ${part.articul}`;
-    detailsEl.appendChild(badge);
+    detailsView.appendChild(badge);
   }
 }
