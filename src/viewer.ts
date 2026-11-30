@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { resolvePart, type PartsCatalog } from './parts';
+import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -30,6 +31,15 @@ interface Hotspot {
   partId: string;
   anchor: THREE.Vector3;
   element: HTMLButtonElement;
+}
+
+interface CameraFlight {
+  fromPosition: THREE.Vector3;
+  toPosition: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+  start: number;
+  duration: number;
 }
 
 export interface ViewerOptions {
@@ -65,6 +75,7 @@ export class Viewer {
   private needsRender = true;
   private disposed = false;
   private pointerDownAt: { x: number; y: number } | null = null;
+  private flight: CameraFlight | null = null;
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -86,6 +97,8 @@ export class Viewer {
     this.controls.maxDistance = 8.0;
     this.controls.maxPolarAngle = Math.PI * 0.55;
     this.controls.addEventListener('change', () => this.requestRender());
+    // Ручное управление камерой прерывает полёт, чтобы анимация не боролась с пользователем
+    this.controls.addEventListener('start', () => this.cancelFlight());
 
     // Нейтральное студийное окружение вместо внешнего HDRI-файла
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -280,6 +293,7 @@ export class Viewer {
     requestAnimationFrame(this.loop);
     // при демпфировании update() возбуждает 'change' -> requestRender()
     this.controls.update();
+    if (this.flight) this.advanceFlight(performance.now());
     if (this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
@@ -330,18 +344,38 @@ export class Viewer {
     });
   }
 
+  /** Плавный fly-to камеры к детали: lerp позиции и target в rAF-цикле вместо мгновенного прыжка. */
   private focusPart(partId: string): void {
     const part = this.parts.get(partId);
     if (!part) return;
     const size = part.bbox.getSize(new THREE.Vector3());
-    const distance = Math.max(size.x, size.y, size.z) * 2.4 + 0.7;
-    const direction = this.camera.position
-      .clone()
-      .sub(this.controls.target)
-      .normalize();
-    this.controls.target.copy(part.center);
-    this.camera.position.copy(part.center).add(direction.multiplyScalar(distance));
+    const pose = computeFocusPose(part.center, size, this.camera.position, this.controls.target);
+    this.flight = {
+      fromPosition: this.camera.position.clone(),
+      toPosition: pose.position,
+      fromTarget: this.controls.target.clone(),
+      toTarget: pose.target,
+      start: performance.now(),
+      duration: FLIGHT_DURATION_MS,
+    };
+    this.requestRender();
+  }
+
+  private advanceFlight(now: number): void {
+    const flight = this.flight;
+    if (!flight) return;
+    const t = smoothstep((now - flight.start) / flight.duration);
+    this.camera.position.lerpVectors(flight.fromPosition, flight.toPosition, t);
+    this.controls.target.lerpVectors(flight.fromTarget, flight.toTarget, t);
     this.controls.update();
+    if (now - flight.start >= flight.duration) this.flight = null;
+    this.requestRender();
+  }
+
+  private cancelFlight(): void {
+    if (!this.flight) return;
+    this.flight = null;
+    this.requestRender();
   }
 
   private setHighlight(partId: string | null, on: boolean): void {
