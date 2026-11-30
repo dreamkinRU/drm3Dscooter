@@ -206,3 +206,34 @@ test('zip без модели внутри отклоняется с понят�
   await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');
   await expect(page.locator('.hotspot')).toHaveCount(8);
 });
+
+test('zip с OBJ, именованным по-человечески ("o Front Wheel"), распознаётся fuzzy-матчингом', async ({ page }) => {
+  await page.goto('/');
+
+  const obj = 'o Front Wheel\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const zip = zipSync({ 'source/model_obj.zip': zipSync({ 'model.obj': strToU8(obj) }) });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'electric-scooter.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveText('Переднее колесо');
+});
+
+test('zip с нераспознанными именами мешей показывает подсказку с именами', async ({ page }) => {
+  await page.goto('/');
+
+  const obj = 'o Cable001\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const zip = zipSync({ 'source/scooter.zip': zipSync({ 'model.obj': strToU8(obj) }) });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'unknown.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
+  });
+
+  const status = page.getByTestId('upload-status');
+  await expect(status).toContainText('не распознаны');
+  await expect(status).toContainText('Cable001');
+});

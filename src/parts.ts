@@ -28,7 +28,58 @@ export function normalizeMeshName(name: string): string {
 
 /** Находит деталь в каталоге по имени меша (или узла) модели. */
 export function resolvePart(catalog: PartsCatalog, meshName: string): PartInfo | null {
-  return catalog[normalizeMeshName(meshName)] ?? null;
+  const exact = catalog[normalizeMeshName(meshName)];
+  if (exact) return exact;
+  return resolvePartFuzzy(catalog, meshName);
+}
+
+/**
+ * Нормализация для fuzzy-сопоставления: нижний регистр, без суффиксов .001 и конечных цифр,
+ * все не-буквенно-цифровые символы (пробелы, подчёркивания, дефисы) убираются —
+ * 'Front Wheel.002' -> 'frontwheel'.
+ */
+export function normalizeForMatch(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\.[0-9]{3}$/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\p{N}+$/u, '');
+}
+
+/** Ключевые слова (уже в нормализованном виде) для fuzzy-распознавания деталей по имени меша. */
+export const PART_ALIASES: Record<string, string[]> = {
+  deck: ['deck', 'platform', 'дека'],
+  battery_pack: ['batterypack', 'battery', 'batt', 'аккум'],
+  stem: ['stem', 'стойка', 'колонка', 'fork'],
+  handlebar: ['handlebar', 'handle', 'руль'],
+  front_wheel: ['frontwheel', 'переднееколесо'],
+  rear_wheel: ['rearwheel', 'заднееколесо'],
+  front_light: ['frontlight', 'headlight', 'фара', 'light'],
+  rear_fender: ['rearfender', 'fender', 'крыло'],
+};
+
+/**
+ * Fuzzy-поиск детали: если точного совпадения нет, ищет ключевое слово каталога
+ * в имени меша ('Front Wheel' -> front_wheel, 'Battery Pack.001' -> battery_pack).
+ * Более длинные alias проверяются первыми, чтобы 'frontwheel' выиграл у 'wheel'.
+ */
+export function resolvePartFuzzy(catalog: PartsCatalog, meshName: string): PartInfo | null {
+  const norm = normalizeForMatch(meshName);
+  if (!norm) return null;
+  const candidates: { id: string; alias: string }[] = [];
+  for (const part of Object.values(catalog)) {
+    const aliases = PART_ALIASES[part.id] ?? [part.id];
+    for (const alias of aliases) {
+      const normalized = normalizeForMatch(alias);
+      if (normalized) candidates.push({ id: part.id, alias: normalized });
+    }
+  }
+  candidates.sort((a, b) => b.alias.length - a.alias.length);
+  for (const candidate of candidates) {
+    if (norm.includes(candidate.alias)) return catalog[candidate.id];
+  }
+  return null;
 }
 
 /**

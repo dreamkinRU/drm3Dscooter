@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoCatalog, normalizeMeshName, resolvePart } from '../../src/parts';
+import { demoCatalog, normalizeForMatch, normalizeMeshName, resolvePart, resolvePartFuzzy } from '../../src/parts';
 
 describe('normalizeMeshName', () => {
   it('приводит к нижнему регистру', () => {
@@ -43,5 +43,37 @@ describe('demoCatalog', () => {
       expect(part.name.length).toBeGreaterThan(0);
       expect(part.description.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('normalizeForMatch', () => {
+  it('убирает регистр, разделители, суффиксы .001 и конечные цифры', () => {
+    expect(normalizeForMatch('Front Wheel.002')).toBe('frontwheel');
+    expect(normalizeForMatch('Battery_Pack.001')).toBe('batterypack');
+    expect(normalizeForMatch('Deck')).toBe('deck');
+    expect(normalizeForMatch('Руль-2')).toBe('руль');
+  });
+});
+
+describe('resolvePartFuzzy', () => {
+  it('находит детали по ключевым словам в имени меша', () => {
+    expect(resolvePart(demoCatalog, 'Front Wheel')?.id).toBe('front_wheel');
+    expect(resolvePart(demoCatalog, 'Battery Pack.001')?.id).toBe('battery_pack');
+    expect(resolvePart(demoCatalog, 'Rear Fender')?.id).toBe('rear_fender');
+    expect(resolvePart(demoCatalog, 'Headlight_L')?.id).toBe('front_light');
+    expect(resolvePart(demoCatalog, 'Руль')?.id).toBe('handlebar');
+    expect(resolvePart(demoCatalog, 'Дека')?.id).toBe('deck');
+  });
+
+  it('длинные alias выигрывают: front wheel не путается с задним', () => {
+    expect(resolvePart(demoCatalog, 'Rear Wheel')?.id).toBe('rear_wheel');
+    expect(resolvePart(demoCatalog, 'Front_Wheel_2')?.id).toBe('front_wheel');
+  });
+
+  it('точное совпадение имеет приоритет, неизвестные имена -> null', () => {
+    expect(resolvePart(demoCatalog, 'Deck.001')?.id).toBe('deck');
+    expect(resolvePart(demoCatalog, 'unknown_part')).toBeNull();
+    expect(resolvePart(demoCatalog, '')).toBeNull();
+    expect(resolvePartFuzzy(demoCatalog, 'Cable')).toBeNull();
   });
 });

@@ -272,6 +272,16 @@ export class Viewer {
     return Array.from(this.parts.keys());
   }
 
+  /** Уникальные непустые имена мешей текущей модели (подсказка, если детали не распознаны). */
+  getMeshNames(): string[] {
+    const names = new Set<string>();
+    this.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.name) names.add(mesh.name);
+    });
+    return Array.from(names);
+  }
+
   /**
    * Регистрирует детали по каталогу: каждый меш с распознанным именем
    * становится кликабельным, для него строится BVH и изолируется материал.
