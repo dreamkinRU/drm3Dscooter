@@ -71,7 +71,7 @@ export const PART_ALIASES: Record<string, string[]> = {
     'backtire',
     'wheelr',
     'tirer',
-    'typer',
+    'tyrer',
     'заднееколесо',
     'задняяпокрышка',
   ],
