@@ -3,12 +3,21 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { resolvePart, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 import { detectModelFormat } from './model-format';
+import {
+  buildResourceLookup,
+  findMaterialEntry,
+  findModelEntry,
+  flattenArchives,
+  resolveArchiveResource,
+  unpackZip,
+} from './archive-model';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -79,6 +88,7 @@ export class Viewer {
   private disposed = false;
   private pointerDownAt: { x: number; y: number } | null = null;
   private flight: CameraFlight | null = null;
+  private archiveUrls: string[] = [];
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -172,6 +182,8 @@ export class Viewer {
    */
   async loadModelFile(file: File): Promise<THREE.Object3D> {
     const format = detectModelFormat(file.name);
+    if (format === 'zip') return this.loadArchiveFile(file);
+    this.revokeArchiveUrls();
     const objectUrl = URL.createObjectURL(file);
     try {
       let root: THREE.Object3D;
@@ -191,6 +203,68 @@ export class Viewer {
     } finally {
       URL.revokeObjectURL(objectUrl);
     }
+  }
+
+  /**
+   * Загружает zip-архив с составом (source/ + textures/, вкл. вложенный zip):
+   * распаковывает, ищет модель (.glb/.gltf/.fbx/.obj) и отдаёт ресурсы архива
+   * загрузчикам через LoadingManager, чтобы .gltf/.obj+MTL находили .bin и текстуры.
+   */
+  async loadArchiveFile(file: File): Promise<THREE.Object3D> {
+    this.revokeArchiveUrls();
+    const data = new Uint8Array(await file.arrayBuffer());
+    let flat: Record<string, Uint8Array>;
+    try {
+      flat = flattenArchives(unpackZip(data));
+    } catch {
+      throw new Error(`Не удалось распаковать архив: ${file.name}`);
+    }
+    const paths = Object.keys(flat);
+    const modelPath = findModelEntry(paths);
+    if (!modelPath) {
+      throw new Error('В архиве не найдена модель (.glb/.gltf/.fbx/.obj)');
+    }
+    const lookup = buildResourceLookup(paths);
+    const blobUrls = new Map<string, string>();
+    for (const path of paths) {
+      const url = URL.createObjectURL(new Blob([flat[path] as BlobPart]));
+      blobUrls.set(path, url);
+      this.archiveUrls.push(url);
+    }
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier((url) => {
+      const hit = resolveArchiveResource(url, lookup);
+      return hit ? (blobUrls.get(hit) ?? url) : url;
+    });
+
+    const modelUrl = blobUrls.get(modelPath)!;
+    const format = detectModelFormat(modelPath);
+    let root: THREE.Object3D;
+    if (format === 'fbx') {
+      root = await new FBXLoader(manager).loadAsync(modelUrl);
+    } else if (format === 'gltf') {
+      const loader = new GLTFLoader(manager);
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      root = (await loader.loadAsync(modelUrl)).scene;
+    } else if (format === 'obj') {
+      const objLoader = new OBJLoader(manager);
+      const mtlPath = findMaterialEntry(paths, modelPath);
+      if (mtlPath) {
+        const materials = await new MTLLoader(manager).loadAsync(blobUrls.get(mtlPath)!);
+        materials.preload();
+        objLoader.setMaterials(materials);
+      }
+      root = await objLoader.loadAsync(modelUrl);
+    } else {
+      throw new Error(`В архиве не найдена модель: ${modelPath}`);
+    }
+    this.setModel(root);
+    return root;
+  }
+
+  private revokeArchiveUrls(): void {
+    for (const url of this.archiveUrls) URL.revokeObjectURL(url);
+    this.archiveUrls.length = 0;
   }
 
   /** id деталей, распознанных в текущей модели по каталогу. */
@@ -289,6 +363,7 @@ export class Viewer {
     dom.removeEventListener('click', this.handleClick);
     for (const hotspot of this.hotspots) hotspot.element.remove();
     this.hotspots.length = 0;
+    this.revokeArchiveUrls();
     this.renderer.dispose();
   }
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 
 /**
  * Собирает минимальный валидный GLB: одна нода с треугольником,
@@ -141,6 +142,65 @@ test('неподдерживаемое расширение отклоняетс
     name: 'notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('hello', 'utf8'),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+});
+
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('загрузка zip-архива (source/ + textures/) распознаёт OBJ с .mtl и текстурой', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  const obj = 'o Deck\nv -1 0 0\nv 1 0 0\nv 0 1 0\nusemtl mat\nf 1 2 3\n';
+  const mtl = 'newmtl mat\nKd 1 1 1\nmap_Kd tex.png\n';
+  const zip = zipSync({
+    'source/scooter.obj': strToU8(obj),
+    'source/scooter.mtl': strToU8(mtl),
+    'textures/tex.png': new Uint8Array(PNG_1PX),
+  });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveCount(1);
+  await expect(page.locator('.hotspot')).toHaveText('Дека');
+});
+
+test('zip со вложенным архивом в source/ (model_obj.zip) тоже распаковывается', async ({ page }) => {
+  await page.goto('/');
+
+  const inner = zipSync({
+    'model.obj': strToU8('o Stem\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'),
+  });
+  const outer = zipSync({ 'source/model_obj.zip': inner });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'electric-scooter.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(outer),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveText('Рулевая стойка');
+});
+
+test('zip без модели внутри отклоняется с понятной ошибкой', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  const zip = zipSync({ 'textures/tex.png': new Uint8Array(PNG_1PX) });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'textures-only.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
   });
 
   await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');

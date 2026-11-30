@@ -7,9 +7,10 @@ describe('detectModelFormat', () => {
     expect(detectModelFormat('scooter.gltf')).toBe('gltf');
   });
 
-  it('fbx -> fbx, obj -> obj', () => {
+  it('fbx -> fbx, obj -> obj, zip -> zip', () => {
     expect(detectModelFormat('scooter.fbx')).toBe('fbx');
     expect(detectModelFormat('scooter.obj')).toBe('obj');
+    expect(detectModelFormat('electric-scooter (1).zip')).toBe('zip');
   });
 
   it('не зависит от регистра и пробелов вокруг имени', () => {

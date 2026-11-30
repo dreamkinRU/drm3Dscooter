@@ -87,7 +87,7 @@ async function handleModelUpload(file: File): Promise<void> {
   } catch (error) {
     console.error('Не удалось загрузить модель:', error);
     setUploadStatus(
-      'Не удалось загрузить файл: ожидается .glb, .gltf, .fbx или .obj',
+      'Не удалось загрузить файл: ожидается .glb, .gltf, .fbx, .obj или .zip',
     );
   }
 }
