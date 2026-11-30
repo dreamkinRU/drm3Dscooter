@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 
+/** Ждёт, пока дефолтная модель загрузится и появится хотя бы один хотспот. */
+async function waitForModel(page: import('@playwright/test').Page): Promise<void> {
+  await expect(page.locator('.hotspot').first()).toBeAttached();
+}
+
 /**
  * Собирает минимальный валидный GLB: одна нода с треугольником,
  * имя меша передаётся параметром. Нужен, чтобы проверить загрузку
@@ -57,6 +62,7 @@ function buildGlb(meshName: string): Buffer {
 
 test('кнопка загрузки модели доступна', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   await expect(page.getByTestId('upload-model')).toBeVisible();
   await expect(page.locator('#model-file-input')).toBeAttached();
@@ -64,6 +70,7 @@ test('кнопка загрузки модели доступна', async ({ pag
 
 test('загрузка GLB заменяет модель и распознаёт деталь по имени меша', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   // Плейсхолдер с 8 хотспотами до загрузки
   const initialHotspots = await page.locator('.hotspot').count();
@@ -88,6 +95,7 @@ test('загрузка GLB заменяет модель и распознаёт
 
 test('модель с неизвестными мешами сообщает, что детали не распознаны', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   await page.locator('#model-file-input').setInputFiles({
     name: 'scooter.glb',
@@ -101,6 +109,7 @@ test('модель с неизвестными мешами сообщает, ч
 
 test('битый файл не ломает вьюер, прежняя модель остаётся', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   const initialHotspots = await page.locator('.hotspot').count();
   await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
@@ -118,6 +127,7 @@ test('битый файл не ломает вьюер, прежняя моде�
 
 test('загрузка OBJ с именованным объектом распознаёт деталь по каталогу', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   const initialHotspots = await page.locator('.hotspot').count();
   await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
@@ -139,6 +149,7 @@ test('загрузка OBJ с именованным объектом распо
 
 test('неподдерживаемое расширение отклоняется с понятной ошибкой', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   const initialHotspots = await page.locator('.hotspot').count();
   await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
@@ -159,6 +170,7 @@ const PNG_1PX = Buffer.from(
 
 test('загрузка zip-архива (source/ + textures/) распознаёт OBJ с .mtl и текстурой', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   const initialHotspots = await page.locator('.hotspot').count();
   await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
@@ -182,6 +194,7 @@ test('загрузка zip-архива (source/ + textures/) распознаё
 
 test('zip со вложенным архивом в source/ (model_obj.zip) тоже распаковывается', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const inner = zipSync({
     'model.obj': strToU8('o Stem\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'),
@@ -199,6 +212,7 @@ test('zip со вложенным архивом в source/ (model_obj.zip) то
 
 test('zip без модели внутри отклоняется с понятной ошибкой', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   const initialHotspots = await page.locator('.hotspot').count();
   await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
@@ -215,6 +229,7 @@ test('zip без модели внутри отклоняется с понят�
 
 test('zip с OBJ, именованным по-человечески ("o Front Wheel"), распознаётся fuzzy-матчингом', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const obj = 'o Front Wheel\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
   const zip = zipSync({ 'source/model_obj.zip': zipSync({ 'model.obj': strToU8(obj) }) });
@@ -230,6 +245,7 @@ test('zip с OBJ, именованным по-человечески ("o Front W
 
 test('zip с нераспознанными именами мешей показывает подсказку с именами', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const obj = 'o Cable001\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
   const zip = zipSync({ 'source/scooter.zip': zipSync({ 'model.obj': strToU8(obj) }) });
@@ -246,6 +262,7 @@ test('zip с нераспознанными именами мешей показ
 
 test('zip с именем меша вида front_tire_surface001_Plane002 распознаёт переднее колесо', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const obj =
     'o Cube\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' +
@@ -265,6 +282,7 @@ test('zip с именем меша вида front_tire_surface001_Plane002 ра�
 
 test('ручной маппинг: меши с дублирующимся именем "mesh" назначаются деталям по индексу', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const obj =
     'o mesh\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' +

@@ -1,7 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Ждёт, пока дефолтная модель загрузится и появится хотя бы один хотспот. */
+async function waitForModel(page: Page): Promise<void> {
+  await expect(page.locator('.hotspot').first()).toBeAttached();
+}
 
 test('сцена инициализируется, список деталей отображается', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
@@ -13,6 +19,7 @@ test('сцена инициализируется, список деталей �
 
 test('выбор детали в списке открывает её описание', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
 
   const deck = page.getByTestId('parts-list').locator('li', { hasText: 'Дека' });
   await deck.click();
@@ -27,6 +34,7 @@ test('выбор детали в списке открывает её описа
 
 test('выбор детали в списке плавно наводит камеру (fly-to, а не мгновенный прыжок)', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   // дефолтная модель (реальный scooter.glb): распознаны не все 8 деталей, 'Дека' есть
   await expect(page.locator('.hotspot', { hasText: 'Дека' })).toHaveCount(1);
 
@@ -50,6 +58,7 @@ test('выбор детали в списке плавно наводит кам
 
 test('взрыв-схема: слайдер разводит детали, хотспот уезжает и возвращается', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   await expect(page.locator('.hotspot', { hasText: 'Руль' })).toHaveCount(1);
 
   const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
@@ -84,6 +93,7 @@ test('basis-транскодер для KTX2-текстур отдаётся с 
 
 test('дефолтно грузится реальная модель public/models/scooter.glb (не плейсхолдер)', async ({ page }) => {
   await page.goto('/');
+  await waitForModel(page);
   // у плейсхолдера все 8 деталей; у реальной модели распознаётся часть (сейчас 5)
   const count = await page.locator('.hotspot').count();
   expect(count).toBeGreaterThan(0);
