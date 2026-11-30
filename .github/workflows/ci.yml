@@ -92,5 +92,11 @@ jobs:
           # Автоматически включает Pages в репозитории, если ещё не включён
           enablement: true
 
+      # deploy-pages@v4 публикует артефакт, созданный именно upload-pages-artifact
+      # (имя github-pages), а не обычный upload-artifact из джоба сборки
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
       - uses: actions/deploy-pages@v4
         id: deployment
