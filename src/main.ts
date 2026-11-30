@@ -106,17 +106,17 @@ async function handleModelUpload(file: File): Promise<void> {
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`);
     } else {
+      const meshCount = viewer.getMeshList().length;
       const names = viewer.getMeshNames().slice(0, 6).join(', ');
       setUploadStatus(
-        `Модель загружена, но детали не распознаны: проверьте имена мешей${names ? ` (найдены: ${names})` : ''}`,
+        `Модель загружена (мешей: ${meshCount}), но детали не распознаны: проверьте имена мешей${names ? ` (найдены: ${names})` : ''} — ниже панель ручного сопоставления`,
       );
       showMappingPanel();
     }
   } catch (error) {
     console.error('Не удалось загрузить модель:', error);
-    setUploadStatus(
-      'Не удалось загрузить файл: ожидается .glb, .gltf, .fbx, .obj или .zip',
-    );
+    const detail = error instanceof Error && error.message ? `: ${error.message}` : '';
+    setUploadStatus(`Не удалось загрузить файл${detail || ': ожидается .glb, .gltf, .fbx, .obj или .zip'}`);
   }
 }
 

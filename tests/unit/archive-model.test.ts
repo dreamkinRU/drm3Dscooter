@@ -88,3 +88,15 @@ describe('findMaterialEntry', () => {
     expect(findMaterialEntry(['b/model.obj'], 'b/model.obj')).toBeNull();
   });
 });
+
+describe('flattenArchives: глубокая вложенность (как e-scooter.zip -> e-scooter.zip -> xiaomi...zip -> fbx)', () => {
+  it('находит модель на глубине 3 и .mtl рядом', () => {
+    const innermost = zipSync({ 'source/model.fbx': text('fbx'), 'textures/t.png': text('png') });
+    const middle = zipSync({ 'source/xiaomi.zip': innermost, 'textures/t.png': text('png2') });
+    const outer = zipSync({ 'source/e-scooter.zip': middle, 'textures/a.jpeg': text('j') });
+    const flat = flattenArchives(unpackZip(new Uint8Array(outer)));
+    const paths = Object.keys(flat);
+    expect(findModelEntry(paths)).toBe('source/e-scooter/source/xiaomi/source/model.fbx');
+    expect(paths.some((p) => p.endsWith('textures/t.png'))).toBe(true);
+  });
+});

@@ -308,3 +308,21 @@ test('ручной маппинг: меши с дублирующимся име
   await expect(page.locator('.hotspot')).toHaveText('Дека');
   await expect(page.locator('#mapping-block')).toBeHidden();
 });
+
+test('zip с тройной вложенностью (a.zip -> b.zip -> model.obj) читается', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  const obj = 'o Deck\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const inner = zipSync({ 'source/model.obj': strToU8(obj) });
+  const middle = zipSync({ 'source/inner.zip': inner });
+  const outer = zipSync({ 'source/e-scooter.zip': middle });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'e-scooter.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(outer),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveText('Дека');
+});

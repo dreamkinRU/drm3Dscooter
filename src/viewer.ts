@@ -243,7 +243,10 @@ export class Viewer {
     const paths = Object.keys(flat);
     const modelPath = findModelEntry(paths);
     if (!modelPath) {
-      throw new Error('В архиве не найдена модель (.glb/.gltf/.fbx/.obj)');
+      const sample = paths.slice(0, 5).join(', ');
+      throw new Error(
+        `В архиве нет модели (.glb/.gltf/.fbx/.obj); файлы: ${sample}${paths.length > 5 ? ` и ещё ${paths.length - 5}` : ''}`,
+      );
     }
     const lookup = buildResourceLookup(paths);
     const blobUrls = new Map<string, string>();
