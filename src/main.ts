@@ -80,8 +80,9 @@ async function handleModelUpload(file: File): Promise<void> {
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`);
     } else {
+      const names = viewer.getMeshNames().slice(0, 6).join(', ');
       setUploadStatus(
-        'Модель загружена, но детали не распознаны: проверьте имена мешей',
+        `Модель загружена, но детали не распознаны: проверьте имена мешей${names ? ` (найдены: ${names})` : ''}`,
       );
     }
   } catch (error) {
