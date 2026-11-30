@@ -10,6 +10,13 @@
       <aside id="parts-panel">
         <h1>drm3Dscooter</h1>
         <p class="hint">Модели электросамокатов и их детали</p>
+        <div id="upload-block">
+          <button id="upload-model" type="button" data-testid="upload-model">
+            Загрузить свою модель (.glb)
+          </button>
+          <input id="model-file-input" type="file" accept=".glb,.gltf" hidden />
+          <p id="upload-status" class="hint" data-testid="upload-status"></p>
+        </div>
         <ul id="parts-list" data-testid="parts-list"></ul>
       </aside>
       <main id="viewer-container" data-testid="viewer"></main>
