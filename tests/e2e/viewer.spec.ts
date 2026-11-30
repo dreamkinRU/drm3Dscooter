@@ -67,3 +67,13 @@ test('взрыв-схема: слайдер разводит детали, хо�
   const restored = await readTransform();
   expect(restored).toBe(before);
 });
+
+test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
+  const wasm = await page.request.get('vendor/basis/basis_transcoder.wasm');
+  expect(wasm.ok()).toBe(true);
+  expect((await wasm.body()).length).toBeGreaterThan(100_000);
+
+  const js = await page.request.get('vendor/basis/basis_transcoder.js');
+  expect(js.ok()).toBe(true);
+  expect((await js.body()).length).toBeGreaterThan(10_000);
+});

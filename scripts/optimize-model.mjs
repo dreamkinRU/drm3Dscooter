@@ -17,23 +17,25 @@
 import { spawnSync } from 'node:child_process';
 
 const argv = process.argv.slice(2);
-if (argv.length === 0) {
+const useKtx2 = argv.includes('--ktx2');
+const positional = argv.filter((arg) => arg !== '--ktx2');
+if (positional.length === 0) {
   console.error(
-    'Использование: node scripts/optimize-model.mjs <input.glb> [output.glb]\n' +
-      '(если output не указан, файл оптимизируется на месте)',
+    'Использование: node scripts/optimize-model.mjs [--ktx2] <input.glb> [output.glb]\n' +
+      '(если output не указан, файл оптимизируется на месте; --ktx2 — KTX2-текстуры вместо WebP)',
   );
   process.exit(1);
 }
 
-const input = argv[0];
-const output = argv[1] ?? input;
+const input = positional[0];
+const output = positional[1] ?? input;
 
 const gltfArgs = [
   'optimize',
   input,
   output,
   '--compress', 'meshopt',
-  '--texture-compress', 'webp',
+  '--texture-compress', useKtx2 ? 'ktx2' : 'webp',
   '--texture-size', '2048',
 ];
 

@@ -62,7 +62,7 @@ GitHub Pages: **https://dreamkinru.github.io/drm3Dscooter/**
    ```
 
    Что делает: meshopt-сжатие геометрии, текстуры → WebP 2048px, квантизация вершин.
-   Для мобильных профилей позже добавить KTX2 (`--texture-compress ktx2`).
+   Для мобильных продов — KTX2: `npm run optimize:model:ktx2 -- assets-src/scooter_source.glb public/models/scooter.glb` (во вьюере KTX2 декодируется через `KTX2Loader` + basis-транскодер из `public/vendor/basis/`).
 
 ## Конвенция имён деталей
 
@@ -105,7 +105,7 @@ assets-src/                # исходники моделей (Git LFS)
 
 - [ ] Фаза 1: реальная модель самоката (`public/models/scooter.glb`) вместо плейсхолдера
 - [x] Фаза 1: плавный fly-to камеры к детали при выборе в списке (lerp вместо мгновенного)
-- [ ] Фаза 1: KTX2-профиль текстур для мобильных
+- [x] Фаза 1: KTX2-продакшн текстуры для мобильных (KTX2Loader + basis-транскодер из `public/vendor/basis/`; сборка: `npm run optimize:model:ktx2 -- <in.glb> <out.glb>`)
 - [ ] Фаза 2: плагин drmAIcu — image-to-3D на локальной GPU, вьюер подключается
       через контракт `AIProvider` без изменений UI
 - [x] Фаза 2: взрыв-схема (слайдер «Взрыв-схема» в боковой панели, детали расходятся от центра модели)

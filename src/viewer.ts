@@ -7,10 +7,12 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { resolvePartFromNames, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 import { detectModelFormat } from './model-format';
 import { computeExplodeOffset } from './exploded-view';
+import { createKTX2Loader } from './ktx2';
 import {
   buildResourceLookup,
   findMaterialEntry,
@@ -95,6 +97,7 @@ export class Viewer {
   private exploded = 0;
   private explodedTarget = 0;
   private readonly modelCenter = new THREE.Vector3();
+  private ktx2Loader: KTX2Loader | null = null;
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -179,9 +182,16 @@ export class Viewer {
   async loadGLB(url: string): Promise<THREE.Group> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.setKTX2Loader(this.getKTX2Loader());
     const gltf = await loader.loadAsync(url);
     this.setModel(gltf.scene);
     return gltf.scene;
+  }
+
+  /** KTX2Loader (basis-транскодер из public/vendor/basis) — для сжатых KTX2-текстур в GLB, ленивая инициализация. */
+  private getKTX2Loader(): KTX2Loader {
+    this.ktx2Loader ??= createKTX2Loader(this.renderer);
+    return this.ktx2Loader;
   }
 
   /**
@@ -202,6 +212,7 @@ export class Viewer {
       } else if (format === 'gltf') {
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.setKTX2Loader(this.getKTX2Loader());
         root = (await loader.loadAsync(objectUrl)).scene;
       } else {
         throw new Error(`Неподдерживаемый формат файла: ${file.name}`);
@@ -253,6 +264,7 @@ export class Viewer {
     } else if (format === 'gltf') {
       const loader = new GLTFLoader(manager);
       loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.setKTX2Loader(this.getKTX2Loader());
       root = (await loader.loadAsync(modelUrl)).scene;
     } else if (format === 'obj') {
       const objLoader = new OBJLoader(manager);

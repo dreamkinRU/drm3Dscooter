@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "preview": "vite preview",
-    "optimize:model": "node scripts/optimize-model.mjs"
+    "optimize:model": "node scripts/optimize-model.mjs",
+    "optimize:model:ktx2": "node scripts/optimize-model.mjs --ktx2"
   },
   "dependencies": {
     "three": "^0.180.0",
