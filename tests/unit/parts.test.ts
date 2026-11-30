@@ -120,3 +120,26 @@ describe('алиасы по именам материалов (реальный 
     expect(resolvePart(demoCatalog, 'Light')?.id).toBe('front_light');
   });
 });
+
+describe('resolvePartFuzzy: имена материалов из FBX/GLB архивов', () => {
+  it('Red Light -> rear_fender (длинный alias выигрывает у light)', () => {
+    expect(resolvePartFuzzy(demoCatalog, 'Red Light')?.id).toBe('rear_fender');
+  });
+  it('Light White -> front_light', () => {
+    expect(resolvePartFuzzy(demoCatalog, 'Light White')?.id).toBe('front_light');
+  });
+  it('Blinker(s) -> front_light', () => {
+    expect(resolvePartFuzzy(demoCatalog, 'Blinker')?.id).toBe('front_light');
+    expect(resolvePartFuzzy(demoCatalog, 'Blinkers')?.id).toBe('front_light');
+  });
+  it('Rear light -> rear_fender', () => {
+    expect(resolvePartFuzzy(demoCatalog, 'Rear light')?.id).toBe('rear_fender');
+  });
+  it('Guide/frame -> stem, Glass -> handlebar, Floor -> deck, Charger -> battery_pack', () => {
+    expect(resolvePartFuzzy(demoCatalog, 'Guide')?.id).toBe('stem');
+    expect(resolvePartFuzzy(demoCatalog, 'frame_9')?.id).toBe('stem');
+    expect(resolvePartFuzzy(demoCatalog, 'Glass')?.id).toBe('handlebar');
+    expect(resolvePartFuzzy(demoCatalog, 'Floor_6')?.id).toBe('deck');
+    expect(resolvePartFuzzy(demoCatalog, 'Charger_10')?.id).toBe('battery_pack');
+  });
+});

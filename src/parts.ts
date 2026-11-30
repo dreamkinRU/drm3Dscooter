@@ -51,8 +51,8 @@ export function normalizeForMatch(name: string): string {
 export const PART_ALIASES: Record<string, string[]> = {
   deck: ['deck', 'platform', 'board', 'floor', 'дека', 'платформа', 'подножка'],
   battery_pack: ['batterypack', 'battery', 'batt', 'charger', 'аккумулятор', 'аккум', 'батарея'],
-  stem: ['stem', 'стойка', 'колонка', 'fork', 'вилка'],
-  handlebar: ['handlebar', 'handle', 'руль', 'grip', 'грип', 'gauge', 'throttle', 'display'],
+  stem: ['stem', 'frame', 'guide', 'column', 'post', 'стойка', 'колонка', 'fork', 'вилка'],
+  handlebar: ['handlebar', 'handle', 'glass', 'screen', 'руль', 'grip', 'грип', 'gauge', 'throttle', 'display'],
   front_wheel: [
     'frontwheel',
     'fronttire',
@@ -75,8 +75,8 @@ export const PART_ALIASES: Record<string, string[]> = {
     'заднееколесо',
     'задняяпокрышка',
   ],
-  front_light: ['frontlight', 'headlight', 'фара', 'lamp', 'led', 'light'],
-  rear_fender: ['rearfender', 'fender', 'mudguard', 'крыло'],
+  front_light: ['frontlight', 'headlight', 'blinker', 'headlamp', 'фара', 'lamp', 'led', 'light'],
+  rear_fender: ['rearfender', 'fender', 'mudguard', 'rearlight', 'redlight', 'red', 'backlight', 'крыло'],
 };
 
 /** Пробует имена по очереди (меш, его родители, материал) и возвращает первую найденную деталь. */

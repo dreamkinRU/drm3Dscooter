@@ -25,3 +25,66 @@ export function setDoubleSided(root: THREE.Object3D): void {
     for (const material of materials) material.side = THREE.DoubleSide;
   });
 }
+
+/** Целевой максимальный размер модели после нормализации (метры). */
+export const TARGET_MAX_SIZE = 1.6;
+
+/**
+ * FBX из Blender часто приходит в сантиметрах (модель 1.2 м = 122 единицы) — тогда камера
+ * (near/far, maxDistance) не попадает в модель и экран чёрный/частичный. Нормализуем масштаб,
+ * если модель сильно выбивается из привычного диапазона 0.3..4 м.
+ */
+export function normalizeModelScale(root: THREE.Object3D): void {
+  const bbox = new THREE.Box3().setFromObject(root);
+  if (bbox.isEmpty()) return;
+  const size = bbox.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  if (maxDim <= 0 || (maxDim >= 0.3 && maxDim <= 4)) return;
+  root.scale.multiplyScalar(TARGET_MAX_SIZE / maxDim);
+}
+
+/**
+ * Меш с массивом материалов (FBX: сотни групп на один меш) режем на дочерние меши по materialIndex,
+ * называя их «<имя меша> <имя материала>» — тогда распознавание деталей работает по именам
+ * материалов (Red Light, Light White, Blinker, Floor, Charger, ...), а не по одному общему имени.
+ * Атрибуты геометрии между под-мешами шарятся (индекс — только нужные грани).
+ */
+export function splitByMaterial(root: THREE.Object3D): void {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+  });
+  for (const mesh of meshes) {
+    const parent = mesh.parent;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const groups = mesh.geometry.groups;
+    if (!parent || materials.length < 2 || groups.length < 2) continue;
+    const index = mesh.geometry.getIndex();
+    const byMaterial = new Map<number, number[]>();
+    for (const group of groups) {
+      const materialIndex = group.materialIndex ?? 0;
+      const list = byMaterial.get(materialIndex) ?? [];
+      for (let i = group.start; i < group.start + group.count; i += 1) {
+        list.push(index ? index.getX(i) : i);
+      }
+      byMaterial.set(materialIndex, list);
+    }
+    for (const [materialIndex, indices] of byMaterial) {
+      const sub = new THREE.BufferGeometry();
+      const attributes = mesh.geometry.attributes as Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>;
+      for (const name of Object.keys(attributes)) sub.setAttribute(name, attributes[name]);
+      const morph = mesh.geometry.morphAttributes as Record<string, (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]>;
+      const subMorph = sub.morphAttributes as Record<string, (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]>;
+      for (const name of Object.keys(morph)) subMorph[name] = morph[name];
+      sub.setIndex(indices);
+      const material = materials[materialIndex] as THREE.Material;
+      const child = new THREE.Mesh(sub, material);
+      child.name = `${mesh.name} ${material?.name ?? materialIndex}`.trim();
+      child.position.copy(mesh.position);
+      child.quaternion.copy(mesh.quaternion);
+      child.scale.copy(mesh.scale);
+      parent.add(child);
+    }
+    parent.remove(mesh);
+  }
+}

@@ -21,7 +21,7 @@ import {
   resolveArchiveResource,
   unpackZip,
 } from './archive-model';
-import { ensureVertexNormals, setDoubleSided } from './model-prepare';
+import { ensureVertexNormals, normalizeModelScale, setDoubleSided, splitByMaterial } from './model-prepare';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -169,9 +169,12 @@ export class Viewer {
    * Заменяет текущую модель: прежний корень удаляется из сцены вместе
    * с геометрией, материалами и хотспотами, затем камера наводится на новую.
    */
-  setModel(root: THREE.Object3D): void {
+  setModel(root: THREE.Object3D, options: { doubleSide?: boolean } = {}): void {
     this.clearModel();
+    normalizeModelScale(root);
+    splitByMaterial(root);
     ensureVertexNormals(root);
+    if (options.doubleSide) setDoubleSided(root);
     this.modelRoot = root;
     this.scene.add(root);
     this.frameObject(root);
@@ -225,7 +228,6 @@ export class Viewer {
         root = await new FBXLoader().loadAsync(objectUrl);
       } else if (format === 'obj') {
         root = await new OBJLoader().loadAsync(objectUrl);
-        setDoubleSided(root);
       } else if (format === 'gltf') {
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
@@ -234,7 +236,7 @@ export class Viewer {
       } else {
         throw new Error(`Неподдерживаемый формат файла: ${file.name}`);
       }
-      this.setModel(root);
+      this.setModel(root, { doubleSide: format === 'obj' });
       return root;
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -295,11 +297,10 @@ export class Viewer {
         objLoader.setMaterials(materials);
       }
       root = await objLoader.loadAsync(modelUrl);
-      setDoubleSided(root);
     } else {
       throw new Error(`В архиве не найдена модель: ${modelPath}`);
     }
-    this.setModel(root);
+    this.setModel(root, { doubleSide: format === 'obj' });
     return root;
   }
 
@@ -551,6 +552,12 @@ export class Viewer {
     const center = bbox.getCenter(new THREE.Vector3());
     const size = bbox.getSize(new THREE.Vector3());
     const radius = Math.max(size.x, size.y, size.z) * 1.1 + 0.4;
+    // подстраиваем near/far и лимиты OrbitControls под размер модели (FBX в см и т.п.)
+    this.camera.near = Math.max(radius * 0.01, 0.001);
+    this.camera.far = radius * 50;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = radius * 0.15;
+    this.controls.maxDistance = radius * 8;
     this.controls.target.copy(center);
     this.camera.position.copy(center).add(new THREE.Vector3(radius, radius * 0.7, radius));
     this.controls.update();
