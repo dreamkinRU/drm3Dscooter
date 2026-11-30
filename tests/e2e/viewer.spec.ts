@@ -24,3 +24,25 @@ test('выбор детали в списке открывает её описа
   // выбранный пункт подсвечен
   await expect(deck).toHaveClass(/active/);
 });
+
+test('выбор детали в списке плавно наводит камеру (fly-to, а не мгновенный прыжок)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  const deckHotspot = page.locator('.hotspot', { hasText: 'Дека' });
+  const readTransform = () => deckHotspot.evaluate((el) => el.style.transform);
+
+  const before = await readTransform();
+  await page.getByTestId('parts-list').locator('li', { hasText: 'Дека' }).click();
+
+  // середина полёта (длительность 800 мс): позиция хотспота ещё не конечная
+  await page.waitForTimeout(150);
+  const mid = await readTransform();
+  // после окончания полёта хотспот в конечной позиции
+  await page.waitForTimeout(1200);
+  const after = await readTransform();
+
+  expect(mid).not.toBe(after);
+  expect(before).not.toBe(after);
+  await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
+});
