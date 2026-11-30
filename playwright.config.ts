@@ -4,14 +4,17 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
+  expect: { timeout: 10_000 },
+  actionTimeout: 15_000,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     // base из vite.config.ts учитывается и в preview
     baseURL: 'http://localhost:4173/drm3Dscooter',
     headless: true,
-    // Софтверный WebGL (SwiftShader): работает в headless CI без GPU
+    // Софтверный WebGL (SwiftShader встроен в Chromium). На новых версиях
+    // Chromium софтверный WebGL требует явного включения.
     launchOptions: {
-      args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
+      args: ['--enable-unsafe-swiftshader'],
     },
   },
   webServer: {

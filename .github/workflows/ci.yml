@@ -88,6 +88,9 @@ jobs:
           path: dist
 
       - uses: actions/configure-pages@v5
+        with:
+          # Автоматически включает Pages в репозитории, если ещё не включён
+          enablement: true
 
       - uses: actions/deploy-pages@v4
         id: deployment
