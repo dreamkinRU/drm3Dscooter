@@ -1,0 +1,23 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  timeout: 60_000,
+  retries: process.env.CI ? 2 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  use: {
+    // base из vite.config.ts учитывается и в preview
+    baseURL: 'http://localhost:4173/drm3Dscooter',
+    headless: true,
+    // Софтверный WebGL (SwiftShader): работает в headless CI без GPU
+    launchOptions: {
+      args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
+    },
+  },
+  webServer: {
+    command: 'npm run preview -- --port 4173 --strictPort',
+    url: 'http://localhost:4173/drm3Dscooter',
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+});

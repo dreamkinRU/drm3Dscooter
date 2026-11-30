@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>drm3Dscooter — 3D-вьюер электросамокатов</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="parts-panel">
+        <h1>drm3Dscooter</h1>
+        <p class="hint">Модели электросамокатов и их детали</p>
+        <ul id="parts-list" data-testid="parts-list"></ul>
+      </aside>
+      <main id="viewer-container" data-testid="viewer"></main>
+      <section id="part-details" data-testid="part-details">
+        <p class="hint">Выберите деталь в списке или кликните по ней на модели</p>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
