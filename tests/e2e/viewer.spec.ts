@@ -35,14 +35,14 @@ test('выбор детали в списке открывает её описа
 test('выбор детали в списке плавно наводит камеру (fly-to, а не мгновенный прыжок)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  // дефолтная модель (реальный scooter.glb): распознаны не все 8 деталей, 'Дека' есть
-  await expect(page.locator('.hotspot', { hasText: 'Дека' })).toHaveCount(1);
+  // 'Руль' далеко от центра модели — полёт камеры заметно двигает хотспот
+  await expect(page.locator('.hotspot', { hasText: 'Руль' })).toHaveCount(1);
 
-  const deckHotspot = page.locator('.hotspot', { hasText: 'Дека' });
-  const readTransform = () => deckHotspot.evaluate((el) => el.style.transform);
+  const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
+  const readTransform = () => handlebarHotspot.evaluate((el) => el.style.transform);
 
   const before = await readTransform();
-  await page.getByTestId('parts-list').locator('li', { hasText: 'Дека' }).click();
+  await page.getByTestId('parts-list').locator('li', { hasText: 'Руль' }).click();
 
   // середина полёта (длительность 800 мс): позиция хотспота ещё не конечная
   await page.waitForTimeout(150);
@@ -53,7 +53,7 @@ test('выбор детали в списке плавно наводит кам
 
   expect(mid).not.toBe(after);
   expect(before).not.toBe(after);
-  await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
+  await expect(page.getByTestId('part-details')).toContainText('SC-HDL-01');
 });
 
 test('взрыв-схема: слайдер разводит детали, хотспот уезжает и возвращается', async ({ page }) => {
