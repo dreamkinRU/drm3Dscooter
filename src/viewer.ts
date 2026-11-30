@@ -1,0 +1,361 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import { resolvePart, type PartsCatalog } from './parts';
+
+// Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
+// перебирает все треугольники и занимает сотни миллисекунд.
+const meshPrototype = THREE.Mesh.prototype as unknown as {
+  raycast: (raycaster: THREE.Raycaster, intersects: THREE.Intersection[]) => void;
+};
+meshPrototype.raycast = acceleratedRaycast;
+
+const geometryPrototype = THREE.BufferGeometry.prototype as unknown as {
+  computeBoundsTree: typeof computeBoundsTree;
+  disposeBoundsTree: typeof disposeBoundsTree;
+};
+geometryPrototype.computeBoundsTree = computeBoundsTree;
+geometryPrototype.disposeBoundsTree = disposeBoundsTree;
+
+interface RegisteredPart {
+  meshes: THREE.Mesh[];
+  center: THREE.Vector3;
+  bbox: THREE.Box3;
+}
+
+interface Hotspot {
+  partId: string;
+  anchor: THREE.Vector3;
+  element: HTMLButtonElement;
+}
+
+export interface ViewerOptions {
+  /** Вызывается при смене выбранной детали (null = ничего не выбрано) */
+  onPartSelect?: (partId: string | null) => void;
+}
+
+const HIGHLIGHT_COLOR = 0x2a6bff;
+const HIGHLIGHT_INTENSITY = 0.35;
+
+/**
+ * Вьюер 3D-модели с рендером «по требованию»: кадр рисуется только при
+ * движении камеры, интерактиве или изменении сцены. Для продуктового
+ * вьюера (бюджет 30 FPS) это экономит батарею, пока пользователь читает
+ * описание детали.
+ */
+export class Viewer {
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly controls: OrbitControls;
+
+  private readonly container: HTMLElement;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly resizeObserver: ResizeObserver;
+  private readonly parts = new Map<string, RegisteredPart>();
+  private readonly pickables: THREE.Mesh[] = [];
+  private readonly hotspots: Hotspot[] = [];
+  private readonly onPartSelect: (partId: string | null) => void;
+  private selectedPartId: string | null = null;
+  private needsRender = true;
+  private disposed = false;
+  private pointerDownAt: { x: number; y: number } | null = null;
+
+  constructor(container: HTMLElement, options: ViewerOptions = {}) {
+    this.container = container;
+    this.onPartSelect = options.onPartSelect ?? (() => undefined);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    this.camera.position.set(2.0, 1.4, 2.6);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.target.set(0, 0.5, 0);
+    this.controls.minDistance = 1.0;
+    this.controls.maxDistance = 8.0;
+    this.controls.maxPolarAngle = Math.PI * 0.55;
+    this.controls.addEventListener('change', () => this.requestRender());
+
+    // Нейтральное студийное окружение вместо внешнего HDRI-файла
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(container);
+    this.handleResize();
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointermove', this.handlePointerMove);
+    dom.addEventListener('pointerdown', this.handlePointerDown);
+    dom.addEventListener('click', this.handleClick);
+
+    requestAnimationFrame(this.loop);
+  }
+
+  /** Просит перерисовать кадр при следующем rAF. */
+  requestRender(): void {
+    this.needsRender = true;
+  }
+
+  /** Добавляет объект в сцену и наводит камеру. */
+  addObject(root: THREE.Object3D): void {
+    this.scene.add(root);
+    this.frameObject(root);
+  }
+
+  /** Загружает GLB (meshopt-сжатие поддерживается из коробки) и наводит камеру. */
+  async loadGLB(url: string): Promise<THREE.Group> {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(url);
+    this.addObject(gltf.scene);
+    return gltf.scene;
+  }
+
+  /**
+   * Регистрирует детали по каталогу: каждый меш с распознанным именем
+   * становится кликабельным, для него строится BVH и изолируется материал.
+   */
+  registerParts(catalog: PartsCatalog, root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      const partId =
+        (mesh.userData.partId as string | undefined) ??
+        this.detectPartId(catalog, mesh);
+      if (!partId) return;
+
+      mesh.userData.partId = partId;
+
+      const geometry = mesh.geometry as THREE.BufferGeometry & {
+        computeBoundsTree?: () => void;
+      };
+      geometry.computeBoundsTree?.();
+
+      // Изолируем материал, чтобы подсветка не задевала соседние детали
+      const source = mesh.material as THREE.Material | THREE.Material[];
+      mesh.material = Array.isArray(source)
+        ? source.map((m) => m.clone())
+        : source.clone();
+      this.storeBaseEmissive(mesh);
+
+      this.pickables.push(mesh);
+      const entry = this.parts.get(partId) ?? {
+        meshes: [],
+        center: new THREE.Vector3(),
+        bbox: new THREE.Box3(),
+      };
+      entry.meshes.push(mesh);
+      this.parts.set(partId, entry);
+    });
+
+    for (const part of this.parts.values()) {
+      part.bbox.makeEmpty();
+      for (const mesh of part.meshes) part.bbox.expandByObject(mesh);
+      part.bbox.getCenter(part.center);
+    }
+    this.requestRender();
+  }
+
+  /** Создаёт HTML-хотспот над каждой зарегистрированной деталью. */
+  addHotspotsForParts(labels: Record<string, string>): void {
+    for (const [partId, part] of this.parts) {
+      const label = labels[partId];
+      if (!label) continue;
+      const anchor = new THREE.Vector3(part.center.x, part.bbox.max.y + 0.06, part.center.z);
+      this.addHotspot(partId, anchor, label);
+    }
+  }
+
+  addHotspot(partId: string, anchor: THREE.Vector3, label: string): HTMLButtonElement {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'hotspot';
+    element.textContent = label;
+    element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.selectPart(partId, { focus: true });
+    });
+    this.container.appendChild(element);
+    this.hotspots.push({ partId, anchor: anchor.clone(), element });
+    this.requestRender();
+    return element;
+  }
+
+  /** Выбирает деталь (или снимает выбор, при null). */
+  selectPart(partId: string | null, options: { focus?: boolean } = {}): void {
+    if (this.selectedPartId === partId) return;
+    this.setHighlight(this.selectedPartId, false);
+    this.selectedPartId = partId;
+    this.setHighlight(partId, true);
+    if (partId && options.focus) this.focusPart(partId);
+    this.requestRender();
+    this.onPartSelect(partId);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.resizeObserver.disconnect();
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointermove', this.handlePointerMove);
+    dom.removeEventListener('pointerdown', this.handlePointerDown);
+    dom.removeEventListener('click', this.handleClick);
+    for (const hotspot of this.hotspots) hotspot.element.remove();
+    this.hotspots.length = 0;
+    this.renderer.dispose();
+  }
+
+  private detectPartId(catalog: PartsCatalog, mesh: THREE.Mesh): string | null {
+    const names = [mesh.name, mesh.parent?.name ?? ''];
+    for (const name of names) {
+      const info = resolvePart(catalog, name);
+      if (info) return info.id;
+    }
+    return null;
+  }
+
+  private readonly loop = (): void => {
+    if (this.disposed) return;
+    requestAnimationFrame(this.loop);
+    // при демпфировании update() возбуждает 'change' -> requestRender()
+    this.controls.update();
+    if (this.needsRender) {
+      this.needsRender = false;
+      this.renderer.render(this.scene, this.camera);
+      this.updateHotspots();
+    }
+  };
+
+  private handleResize(): void {
+    const width = this.container.clientWidth || 1;
+    const height = this.container.clientHeight || 1;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.requestRender();
+  }
+
+  private frameObject(object: THREE.Object3D): void {
+    const bbox = new THREE.Box3().setFromObject(object);
+    if (bbox.isEmpty()) return;
+    const center = bbox.getCenter(new THREE.Vector3());
+    const size = bbox.getSize(new THREE.Vector3());
+    const radius = Math.max(size.x, size.y, size.z) * 1.1 + 0.4;
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).add(new THREE.Vector3(radius, radius * 0.7, radius));
+    this.controls.update();
+    this.requestRender();
+  }
+
+  private focusPart(partId: string): void {
+    const part = this.parts.get(partId);
+    if (!part) return;
+    const size = part.bbox.getSize(new THREE.Vector3());
+    const distance = Math.max(size.x, size.y, size.z) * 2.4 + 0.7;
+    const direction = this.camera.position
+      .clone()
+      .sub(this.controls.target)
+      .normalize();
+    this.controls.target.copy(part.center);
+    this.camera.position.copy(part.center).add(direction.multiplyScalar(distance));
+    this.controls.update();
+  }
+
+  private setHighlight(partId: string | null, on: boolean): void {
+    if (!partId) return;
+    const part = this.parts.get(partId);
+    if (!part) return;
+    for (const mesh of part.meshes) {
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) {
+        if (!('emissive' in material)) continue;
+        const std = material as THREE.MeshStandardMaterial;
+        const baseColor = (mesh.userData.baseEmissive as number | undefined) ?? 0x000000;
+        const baseIntensity =
+          (mesh.userData.baseEmissiveIntensity as number | undefined) ?? 1;
+        if (on) {
+          std.emissive.setHex(HIGHLIGHT_COLOR);
+          std.emissiveIntensity = HIGHLIGHT_INTENSITY;
+        } else {
+          std.emissive.setHex(baseColor);
+          std.emissiveIntensity = baseIntensity;
+        }
+      }
+    }
+  }
+
+  private storeBaseEmissive(mesh: THREE.Mesh): void {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const first = materials[0] as THREE.MeshStandardMaterial;
+    if (first && 'emissive' in first) {
+      mesh.userData.baseEmissive = first.emissive.getHex();
+      mesh.userData.baseEmissiveIntensity = first.emissiveIntensity;
+    }
+  }
+
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    this.pointerDownAt = { x: event.clientX, y: event.clientY };
+  };
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    this.updatePointer(event);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.pickables, false);
+    this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
+  };
+
+  private readonly handleClick = (event: MouseEvent): void => {
+    // Игнорируем клики, которые на самом деле конец вращения камеры
+    if (
+      this.pointerDownAt &&
+      (Math.abs(event.clientX - this.pointerDownAt.x) > 6 ||
+        Math.abs(event.clientY - this.pointerDownAt.y) > 6)
+    ) {
+      return;
+    }
+    this.updatePointer(event);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.pickables, false);
+    const partId =
+      hits.length > 0
+        ? ((hits[0].object.userData.partId as string | undefined) ?? null)
+        : null;
+    this.selectPart(partId, { focus: false });
+  };
+
+  private updatePointer(event: MouseEvent): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+  }
+
+  private updateHotspots(): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const projected = new THREE.Vector3();
+    for (const hotspot of this.hotspots) {
+      projected.copy(hotspot.anchor).project(this.camera);
+      const inFront = projected.z < 1;
+      hotspot.element.classList.toggle('hotspot-hidden', !inFront);
+      if (!inFront) continue;
+      const x = ((projected.x + 1) / 2) * rect.width;
+      const y = ((1 - projected.y) / 2) * rect.height;
+      hotspot.element.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+    }
+  }
+}

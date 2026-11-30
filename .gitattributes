@@ -1,0 +1,8 @@
+* text=auto
+
+# Исходники моделей в Git LFS
+assets-src/**/*.blend filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.glb filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.obj filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.png filter=lfs diff=lfs merge=lfs -text
