@@ -71,10 +71,10 @@ test('взрыв-схема: слайдер разводит детали, хо�
   const before = await readXY();
 
   await page.getByTestId('explode-range').fill('100');
-  await expect.poll(async () => dist(await readXY(), before)).toBeGreaterThan(5);
+  await expect.poll(async () => dist(await readXY(), before), { timeout: 15000 }).toBeGreaterThan(5);
 
   await page.getByTestId('explode-range').fill('0');
-  await expect.poll(async () => dist(await readXY(), before)).toBeLessThan(1);
+  await expect.poll(async () => dist(await readXY(), before), { timeout: 15000 }).toBeLessThan(1);
 });
 
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {

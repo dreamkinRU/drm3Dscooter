@@ -96,6 +96,8 @@ export class Viewer {
   private archiveUrls: string[] = [];
   private exploded = 0;
   private explodedTarget = 0;
+  private explodedFrom = 0;
+  private explodedStart = 0;
   private readonly modelCenter = new THREE.Vector3();
   private ktx2Loader: KTX2Loader | null = null;
 
@@ -391,9 +393,21 @@ export class Viewer {
     this.requestRender();
   }
 
-  /** Взрыв-схема: целевое значение 0..1, плавно доводится в rAF-цикле. */
+  /** Взрыв-схема: целевое значение 0..1, плавно доводится в rAF-цикле за ~600 мс (time-based, не зависит от FPS). */
   setExploded(target: number): void {
-    this.explodedTarget = Math.min(Math.max(target, 0), 1);
+    const clamped = Math.min(Math.max(target, 0), 1);
+    if (clamped === this.explodedTarget) return;
+    this.explodedFrom = this.exploded;
+    this.explodedTarget = clamped;
+    this.explodedStart = performance.now();
+    this.requestRender();
+  }
+
+  private advanceExplosion(now: number): void {
+    const t = smoothstep((now - this.explodedStart) / 600);
+    this.exploded = this.explodedFrom + (this.explodedTarget - this.explodedFrom) * t;
+    if (t >= 1) this.exploded = this.explodedTarget;
+    this.applyExploded();
     this.requestRender();
   }
 
@@ -495,14 +509,7 @@ export class Viewer {
     // при демпфировании update() возбуждает 'change' -> requestRender()
     this.controls.update();
     if (this.flight) this.advanceFlight(performance.now());
-    if (this.exploded !== this.explodedTarget) {
-      this.exploded += (this.explodedTarget - this.exploded) * 0.18;
-      if (Math.abs(this.explodedTarget - this.exploded) < 0.001) {
-        this.exploded = this.explodedTarget;
-      }
-      this.applyExploded();
-      this.requestRender();
-    }
+    if (this.exploded !== this.explodedTarget) this.advanceExplosion(performance.now());
     if (this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
