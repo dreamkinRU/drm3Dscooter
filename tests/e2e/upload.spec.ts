@@ -112,3 +112,37 @@ test('битый файл не ломает вьюер, прежняя моде�
   await expect(page.locator('.hotspot')).toHaveCount(8);
   await expect(page.locator('canvas')).toBeVisible();
 });
+
+test('загрузка OBJ с именованным объектом распознаёт деталь по каталогу', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  // o Deck -> mesh.name = 'Deck' -> resolvePart находит 'deck' в каталоге
+  const obj = Buffer.from(
+    ['o Deck', 'v -1 0 0', 'v 1 0 0', 'v 0 1 0', 'f 1 2 3', ''].join('\n'),
+    'utf8',
+  );
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.obj',
+    mimeType: 'text/plain',
+    buffer: obj,
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveCount(1);
+  await expect(page.locator('.hotspot')).toHaveText('Дека');
+});
+
+test('неподдерживаемое расширение отклоняется с понятной ошибкой', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('hello', 'utf8'),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+});

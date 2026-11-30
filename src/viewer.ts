@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { resolvePart, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
+import { detectModelFormat } from './model-format';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -164,17 +167,27 @@ export class Viewer {
   }
 
   /**
-   * Загружает модель из локального файла (File API) и заменяет текущую.
-   * Старая модель остаётся на месте, если файл не распарсился.
+   * Загружает модель из локального файла (File API) и заменяет текущую: .glb/.gltf (meshopt),
+   * .fbx и .obj. Старая модель остаётся на месте, если файл не распарсился.
    */
-  async loadGLBFile(file: File): Promise<THREE.Group> {
+  async loadModelFile(file: File): Promise<THREE.Object3D> {
+    const format = detectModelFormat(file.name);
     const objectUrl = URL.createObjectURL(file);
     try {
-      const loader = new GLTFLoader();
-      loader.setMeshoptDecoder(MeshoptDecoder);
-      const gltf = await loader.loadAsync(objectUrl);
-      this.setModel(gltf.scene);
-      return gltf.scene;
+      let root: THREE.Object3D;
+      if (format === 'fbx') {
+        root = await new FBXLoader().loadAsync(objectUrl);
+      } else if (format === 'obj') {
+        root = await new OBJLoader().loadAsync(objectUrl);
+      } else if (format === 'gltf') {
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        root = (await loader.loadAsync(objectUrl)).scene;
+      } else {
+        throw new Error(`Неподдерживаемый формат файла: ${file.name}`);
+      }
+      this.setModel(root);
+      return root;
     } finally {
       URL.revokeObjectURL(objectUrl);
     }

@@ -72,7 +72,7 @@ function setupUpload(): void {
 async function handleModelUpload(file: File): Promise<void> {
   setUploadStatus(`Загружаю «${file.name}»…`);
   try {
-    const model = await viewer.loadGLBFile(file);
+    const model = await viewer.loadModelFile(file);
     viewer.registerParts(demoCatalog, model);
     attachHotspots();
     viewer.requestRender();
@@ -87,7 +87,7 @@ async function handleModelUpload(file: File): Promise<void> {
   } catch (error) {
     console.error('Не удалось загрузить модель:', error);
     setUploadStatus(
-      'Не удалось загрузить файл: ожидается .glb или самодостаточный .gltf',
+      'Не удалось загрузить файл: ожидается .glb, .gltf, .fbx или .obj',
     );
   }
 }
