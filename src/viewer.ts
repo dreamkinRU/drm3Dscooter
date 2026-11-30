@@ -378,7 +378,8 @@ export class Viewer {
   }
 
   private detectPartId(catalog: PartsCatalog, mesh: THREE.Mesh): string | null {
-    const names = [mesh.name, mesh.parent?.name ?? ''];
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const names = [mesh.name, mesh.parent?.name ?? '', material?.name ?? ''];
     for (const name of names) {
       const info = resolvePart(catalog, name);
       if (info) return info.id;

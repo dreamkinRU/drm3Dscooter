@@ -47,16 +47,36 @@ export function normalizeForMatch(name: string): string {
     .replace(/\p{N}+$/u, '');
 }
 
-/** Ключевые слова (уже в нормализованном виде) для fuzzy-распознавания деталей по имени меша. */
+/** Ключевые слова (в нормализованном виде, см. normalizeForMatch) для fuzzy-распознавания деталей. */
 export const PART_ALIASES: Record<string, string[]> = {
-  deck: ['deck', 'platform', 'дека'],
-  battery_pack: ['batterypack', 'battery', 'batt', 'аккум'],
-  stem: ['stem', 'стойка', 'колонка', 'fork'],
-  handlebar: ['handlebar', 'handle', 'руль'],
-  front_wheel: ['frontwheel', 'переднееколесо'],
-  rear_wheel: ['rearwheel', 'заднееколесо'],
-  front_light: ['frontlight', 'headlight', 'фара', 'light'],
-  rear_fender: ['rearfender', 'fender', 'крыло'],
+  deck: ['deck', 'platform', 'board', 'дека', 'платформа', 'подножка'],
+  battery_pack: ['batterypack', 'battery', 'batt', 'аккумулятор', 'аккум', 'батарея'],
+  stem: ['stem', 'стойка', 'колонка', 'fork', 'вилка'],
+  handlebar: ['handlebar', 'handle', 'руль', 'grip', 'грип'],
+  front_wheel: [
+    'frontwheel',
+    'fronttire',
+    'fronttyre',
+    'wheelf',
+    'tiref',
+    'tyref',
+    'переднееколесо',
+    'передняяпокрышка',
+  ],
+  rear_wheel: [
+    'rearwheel',
+    'reartire',
+    'reartyre',
+    'backwheel',
+    'backtire',
+    'wheelr',
+    'tirer',
+    'typer',
+    'заднееколесо',
+    'задняяпокрышка',
+  ],
+  front_light: ['frontlight', 'headlight', 'фара', 'lamp', 'led', 'light'],
+  rear_fender: ['rearfender', 'fender', 'mudguard', 'крыло'],
 };
 
 /**

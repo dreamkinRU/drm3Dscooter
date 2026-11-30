@@ -77,3 +77,27 @@ describe('resolvePartFuzzy', () => {
     expect(resolvePartFuzzy(demoCatalog, 'Cable')).toBeNull();
   });
 });
+
+describe('resolvePartFuzzy: реальные имена из сторонних моделей', () => {
+  it('front_tire_surface001_Plane002 -> front_wheel', () => {
+    expect(resolvePart(demoCatalog, 'front_tire_surface001_Plane002')?.id).toBe('front_wheel');
+  });
+
+  it('Wheel_F / Tyre_R -> переднее/заднее колесо', () => {
+    expect(resolvePart(demoCatalog, 'Wheel_F')?.id).toBe('front_wheel');
+    expect(resolvePart(demoCatalog, 'Tyre_R')?.id).toBe('rear_wheel');
+    expect(resolvePart(demoCatalog, 'rear_tire.003')?.id).toBe('rear_wheel');
+  });
+
+  it('Blender-дефолты (Cube, Cylinder001, Circle) не мапятся никуда', () => {
+    expect(resolvePart(demoCatalog, 'Cube')).toBeNull();
+    expect(resolvePart(demoCatalog, 'Cylinder001')).toBeNull();
+    expect(resolvePart(demoCatalog, 'Circle')).toBeNull();
+  });
+
+  it('grip/board/led -> руль/дека/фара', () => {
+    expect(resolvePart(demoCatalog, 'Grip_L')?.id).toBe('handlebar');
+    expect(resolvePart(demoCatalog, 'Board')?.id).toBe('deck');
+    expect(resolvePart(demoCatalog, 'LED_strip')?.id).toBe('front_light');
+  });
+});

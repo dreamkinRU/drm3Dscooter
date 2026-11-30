@@ -237,3 +237,22 @@ test('zip с нераспознанными именами мешей показ
   await expect(status).toContainText('не распознаны');
   await expect(status).toContainText('Cable001');
 });
+
+test('zip с именем меша вида front_tire_surface001_Plane002 распознаёт переднее колесо', async ({ page }) => {
+  await page.goto('/');
+
+  const obj =
+    'o Cube\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' +
+    'o front_tire_surface001_Plane002\nv -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const zip = zipSync({ 'source/model_obj.zip': zipSync({ 'model.obj': strToU8(obj) }) });
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'electric-scooter.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zip),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveText('Переднее колесо');
+  // нераспознанный Cube попадает в подсказку
+  await expect(page.getByTestId('upload-status')).not.toContainText('найдены');
+});
