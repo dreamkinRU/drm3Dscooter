@@ -27,7 +27,8 @@ test('выбор детали в списке открывает её описа
 
 test('выбор детали в списке плавно наводит камеру (fly-to, а не мгновенный прыжок)', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  // дефолтная модель (реальный scooter.glb): распознаны не все 8 деталей, 'Дека' есть
+  await expect(page.locator('.hotspot', { hasText: 'Дека' })).toHaveCount(1);
 
   const deckHotspot = page.locator('.hotspot', { hasText: 'Дека' });
   const readTransform = () => deckHotspot.evaluate((el) => el.style.transform);
@@ -49,7 +50,7 @@ test('выбор детали в списке плавно наводит кам
 
 test('взрыв-схема: слайдер разводит детали, хотспот уезжает и возвращается', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  await expect(page.locator('.hotspot', { hasText: 'Руль' })).toHaveCount(1);
 
   const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
   const readXY = async () => {
@@ -79,4 +80,13 @@ test('basis-транскодер для KTX2-текстур отдаётся с 
   const js = await page.request.get('vendor/basis/basis_transcoder.js');
   expect(js.ok()).toBe(true);
   expect((await js.body()).length).toBeGreaterThan(10_000);
+});
+
+test('дефолтно грузится реальная модель public/models/scooter.glb (не плейсхолдер)', async ({ page }) => {
+  await page.goto('/');
+  // у плейсхолдера все 8 деталей; у реальной модели распознаётся часть (сейчас 5)
+  const count = await page.locator('.hotspot').count();
+  expect(count).toBeGreaterThan(0);
+  expect(count).toBeLessThan(8);
+  await expect(page.locator('.hotspot', { hasText: 'Переднее колесо' })).toHaveCount(1);
 });

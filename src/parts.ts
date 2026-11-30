@@ -49,10 +49,10 @@ export function normalizeForMatch(name: string): string {
 
 /** Ключевые слова (в нормализованном виде, см. normalizeForMatch) для fuzzy-распознавания деталей. */
 export const PART_ALIASES: Record<string, string[]> = {
-  deck: ['deck', 'platform', 'board', 'дека', 'платформа', 'подножка'],
-  battery_pack: ['batterypack', 'battery', 'batt', 'аккумулятор', 'аккум', 'батарея'],
+  deck: ['deck', 'platform', 'board', 'floor', 'дека', 'платформа', 'подножка'],
+  battery_pack: ['batterypack', 'battery', 'batt', 'charger', 'аккумулятор', 'аккум', 'батарея'],
   stem: ['stem', 'стойка', 'колонка', 'fork', 'вилка'],
-  handlebar: ['handlebar', 'handle', 'руль', 'grip', 'грип'],
+  handlebar: ['handlebar', 'handle', 'руль', 'grip', 'грип', 'gauge', 'throttle', 'display'],
   front_wheel: [
     'frontwheel',
     'fronttire',

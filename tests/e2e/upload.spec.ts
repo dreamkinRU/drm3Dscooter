@@ -66,7 +66,8 @@ test('загрузка GLB заменяет модель и распознаёт
   await page.goto('/');
 
   // Плейсхолдер с 8 хотспотами до загрузки
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   await page.locator('#model-file-input').setInputFiles({
     name: 'scooter.glb',
@@ -100,7 +101,8 @@ test('модель с неизвестными мешами сообщает, ч
 
 test('битый файл не ломает вьюер, прежняя модель остаётся', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   await page.locator('#model-file-input').setInputFiles({
     name: 'broken.glb',
@@ -110,13 +112,14 @@ test('битый файл не ломает вьюер, прежняя моде�
 
   await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить');
   // Плейсхолдер не тронут: загрузка не очищает сцену до успешного парсинга
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
   await expect(page.locator('canvas')).toBeVisible();
 });
 
 test('загрузка OBJ с именованным объектом распознаёт деталь по каталогу', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   // o Deck -> mesh.name = 'Deck' -> resolvePart находит 'deck' в каталоге
   const obj = Buffer.from(
@@ -136,7 +139,8 @@ test('загрузка OBJ с именованным объектом распо
 
 test('неподдерживаемое расширение отклоняется с понятной ошибкой', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   await page.locator('#model-file-input').setInputFiles({
     name: 'notes.txt',
@@ -145,7 +149,7 @@ test('неподдерживаемое расширение отклоняетс
   });
 
   await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 });
 
 const PNG_1PX = Buffer.from(
@@ -155,7 +159,8 @@ const PNG_1PX = Buffer.from(
 
 test('загрузка zip-архива (source/ + textures/) распознаёт OBJ с .mtl и текстурой', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   const obj = 'o Deck\nv -1 0 0\nv 1 0 0\nv 0 1 0\nusemtl mat\nf 1 2 3\n';
   const mtl = 'newmtl mat\nKd 1 1 1\nmap_Kd tex.png\n';
@@ -194,7 +199,8 @@ test('zip со вложенным архивом в source/ (model_obj.zip) то
 
 test('zip без модели внутри отклоняется с понятной ошибкой', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  const initialHotspots = await page.locator('.hotspot').count();
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 
   const zip = zipSync({ 'textures/tex.png': new Uint8Array(PNG_1PX) });
   await page.locator('#model-file-input').setInputFiles({
@@ -204,7 +210,7 @@ test('zip без модели внутри отклоняется с понят�
   });
 
   await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить файл');
-  await expect(page.locator('.hotspot')).toHaveCount(8);
+  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
 });
 
 test('zip с OBJ, именованным по-человечески ("o Front Wheel"), распознаётся fuzzy-матчингом', async ({ page }) => {

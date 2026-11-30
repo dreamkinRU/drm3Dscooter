@@ -103,7 +103,7 @@ assets-src/                # исходники моделей (Git LFS)
 
 ## Дорожная карта
 
-- [ ] Фаза 1: реальная модель самоката (`public/models/scooter.glb`) вместо плейсхолдера
+- [x] Фаза 1: реальная модель самоката (`public/models/scooter.glb`) вместо плейсхолдера (`public/models/scooter.glb`, 578 КБ, meshopt+WebP; исходник `assets-src/scooter_source.glb` из tier-scooter.zip)
 - [x] Фаза 1: плавный fly-to камеры к детали при выборе в списке (lerp вместо мгновенного)
 - [x] Фаза 1: KTX2-продакшн текстуры для мобильных (KTX2Loader + basis-транскодер из `public/vendor/basis/`; сборка: `npm run optimize:model:ktx2 -- <in.glb> <out.glb>`)
 - [ ] Фаза 2: плагин drmAIcu — image-to-3D на локальной GPU, вьюер подключается

@@ -110,3 +110,13 @@ describe('resolvePartFromNames', () => {
     expect(resolvePartFromNames(demoCatalog, ['mesh', 'Deck'])?.id).toBe('deck');
   });
 });
+
+describe('алиасы по именам материалов (реальный Scooter.glb)', () => {
+  it('Charger -> battery_pack, Floor -> deck, Gauge/Throttle -> handlebar, Light -> front_light', () => {
+    expect(resolvePart(demoCatalog, 'Charger')?.id).toBe('battery_pack');
+    expect(resolvePart(demoCatalog, 'Floor')?.id).toBe('deck');
+    expect(resolvePart(demoCatalog, 'Gauge')?.id).toBe('handlebar');
+    expect(resolvePart(demoCatalog, 'Throttle')?.id).toBe('handlebar');
+    expect(resolvePart(demoCatalog, 'Light')?.id).toBe('front_light');
+  });
+});
