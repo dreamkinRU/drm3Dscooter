@@ -1,0 +1,113 @@
+# drm3Dscooter
+
+Онлайн-вьюер 3D-моделей электросамокатов с интерактивными описаниями запчастей и деталей.
+Скелет фазы 1: отображение существующих моделей. AI-генерация из фотографий (фаза 2)
+пойдёт через [drmAIcu](https://github.com/dreamkinRU/drmAIcu).
+
+## Что уже работает
+
+- Three.js-вьюер с рендером «по требованию» (кадр рисуется только при движении камеры
+  или интерактиве: экономит батарею, бюджет продукта — 30 FPS);
+- студийное окружение (RoomEnvironment), ACES tone mapping, MSAA;
+- клик по детали на модели или в списке: подсветка детали, панель с описанием,
+  артикулом и характеристиками из JSON-каталога;
+- HTML-хотспоты, следующие за деталями при вращении;
+- пикинг ускорен через [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh);
+- загрузка реального GLB из `public/models/scooter.glb` (meshopt-сжатие поддерживается);
+  если файла нет, показывается самокат-плейсхолдер из примитивов;
+- контракт AI-провайдера (`src/ai/provider.ts`) с заглушкой для будущей интеграции drmAIcu.
+
+## Стек
+
+| Компонент | Инструмент |
+| --- | --- |
+| Сборка | Vite + TypeScript (strict) |
+| 3D | three + three-mesh-bvh |
+| Unit-тесты | Vitest |
+| E2E | Playwright (headless Chromium, SwiftShader WebGL) |
+| Lint | ESLint (flat config) + typescript-eslint |
+| CI/CD | GitHub Actions: lint → typecheck → unit → build → e2e → GitHub Pages |
+
+Всё перечисленное бесплатное (open-source, Actions и Pages для публичного репозитория).
+
+## Быстрый старт
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/drm3Dscooter/
+npm test           # unit-тесты
+npm run check      # типы
+npm run lint       # ESLint
+npm run build      # прод-сборка в dist/
+npm run test:e2e   # Playwright (сначала npm run build)
+```
+
+GitHub Actions после каждого пуша в `main` собирает сайт и публикует его на
+GitHub Pages: **https://dreamkinru.github.io/drm3Dscooter/**
+
+## Конвейер ассетов
+
+1. Исходники моделей (`.blend`, `.fbx`, сырые `.glb`) живут в `assets-src/` (Git LFS).
+2. Оптимизированный для веба GLB кладётся в `public/models/`.
+3. Оптимизация одной командой (нужен установленный gltf-transform):
+
+   ```bash
+   npm install -g @gltf-transform/cli
+   npm run optimize:model -- assets-src/scooter_source.glb public/models/scooter.glb
+   ```
+
+   Что делает: meshopt-сжатие геометрии, текстуры → WebP 2048px, квантизация вершин.
+   Для мобильных профилей позже добавить KTX2 (`--texture-compress ktx2`).
+
+## Конвенция имён деталей
+
+Каталог деталей (`src/parts.ts`) связывается с моделью по именам мешей/узлов:
+
+| Ключ каталога | Пример имени в Blender | Что это |
+| --- | --- | --- |
+| `deck` | `Deck`, `deck.001` | дека |
+| `battery_pack` | `Battery_Pack` | аккумулятор |
+| `stem` | `Stem` | рулевая стойка |
+| `handlebar` | `Handlebar` | руль |
+| `front_wheel` / `rear_wheel` | `Front_Wheel_1` | колёса |
+| `front_light` | `Front_Light` | фара |
+| `rear_fender` | `Rear_Fender` | заднее крыло |
+
+Правила: английские snake_case имена, регистр не важен, суффиксы `.001` и `_1`
+игнорируются. Договариваться об именах нужно до моделирования: от этого
+зависит пикинг и вся карта описаний.
+
+## Структура
+
+```
+src/
+  main.ts                  # сборка UI: список деталей, панель описания
+  viewer.ts                # Three.js-вьюер: рендер по требованию, пикинг, хотспоты
+  parts.ts                 # типы каталога деталей + демо-каталог
+  placeholder-scooter.ts   # самокат-плейсхолдер из примитивов
+  ai/provider.ts           # контракт AI-генерации (фаза 2, drmAIcu) + заглушка
+tests/
+  unit/                    # Vitest: чистая логика (карта деталей, имена)
+  e2e/                     # Playwright: инициализация сцены, клик по детали
+scripts/
+  optimize-model.mjs       # обёртка над gltf-transform
+public/models/             # оптимизированные GLB (прод)
+assets-src/                # исходники моделей (Git LFS)
+.github/workflows/ci.yml   # CI + деплой на GitHub Pages
+```
+
+## Дорожная карта
+
+- [ ] Фаза 1: реальная модель самоката (`public/models/scooter.glb`) вместо плейсхолдера
+- [ ] Фаза 1: плавный fly-to камеры к детали при выборе в списке (lerp вместо мгновенного)
+- [ ] Фаза 1: KTX2-профиль текстур для мобильных
+- [ ] Фаза 2: плагин drmAIcu — image-to-3D на локальной GPU, вьюер подключается
+      через контракт `AIProvider` без изменений UI
+- [ ] Фаза 2 (опционально): взрыв-схема, режим AR
+
+## Связь с drmAIcu
+
+Вьюер знает про AI только интерфейс из `src/ai/provider.ts`:
+`generateModel(photos) → jobId`, `getJob(jobId) → { status, resultUrl }`.
+Реализация в drmAIcu (плагин/домен с image-to-3D моделью, например SPAR3D)
+подменяет заглушку, когда будет готова. Никакого кода вьюера менять не нужно.
