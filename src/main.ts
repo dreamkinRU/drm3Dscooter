@@ -12,6 +12,7 @@ const uploadStatusEl = document.querySelector<HTMLElement>('#upload-status');
 const mappingBlockEl = document.querySelector<HTMLElement>('#mapping-block');
 const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
 const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
+const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 
 if (
   !container ||
@@ -22,11 +23,12 @@ if (
   !uploadStatusEl ||
   !mappingBlockEl ||
   !mappingListEl ||
-  !mappingApplyEl
+  !mappingApplyEl ||
+  !explodeRangeEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
-      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply',
+      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range',
   );
 }
 
@@ -40,6 +42,7 @@ const uploadStatus = uploadStatusEl;
 const mappingBlock = mappingBlockEl;
 const mappingList = mappingListEl;
 const mappingApply = mappingApplyEl;
+const explodeRange = explodeRangeEl;
 
 const viewer = new Viewer(container, {
   onPartSelect: (partId) => {
@@ -52,7 +55,19 @@ const viewer = new Viewer(container, {
 
 buildPartsList();
 setupUpload();
+setupExplode();
 void loadModel();
+
+function setupExplode(): void {
+  explodeRange.addEventListener('input', () => {
+    viewer.setExploded(Number(explodeRange.value) / 100);
+  });
+}
+
+function resetExplode(): void {
+  explodeRange.value = '0';
+  viewer.setExploded(0);
+}
 
 function buildPartsList(): void {
   listView.textContent = '';
@@ -80,6 +95,7 @@ function setupUpload(): void {
 
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
+  resetExplode();
   setUploadStatus(`Загружаю «${file.name}»…`);
   try {
     const model = await viewer.loadModelFile(file);
@@ -172,6 +188,7 @@ async function loadModel(): Promise<void> {
   }
   attachHotspots();
   viewer.requestRender();
+  resetExplode();
 }
 
 /** Хотспоты: имя детали над каждой зарегистрированной частью. */

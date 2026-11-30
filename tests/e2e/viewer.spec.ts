@@ -46,3 +46,24 @@ test('выбор детали в списке плавно наводит кам
   expect(before).not.toBe(after);
   await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
 });
+
+test('взрыв-схема: слайдер разводит детали, хотспот уезжает', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
+  const readTransform = () => handlebarHotspot.evaluate((el) => el.style.transform);
+
+  const before = await readTransform();
+  await page.getByTestId('explode-range').fill('100');
+  await page.waitForTimeout(900); // анимация ~0.6с
+  const after = await readTransform();
+
+  expect(before).not.toBe(after);
+
+  // обратно
+  await page.getByTestId('explode-range').fill('0');
+  await page.waitForTimeout(900);
+  const restored = await readTransform();
+  expect(restored).toBe(before);
+});

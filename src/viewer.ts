@@ -10,6 +10,7 @@ import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-
 import { resolvePartFromNames, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 import { detectModelFormat } from './model-format';
+import { computeExplodeOffset } from './exploded-view';
 import {
   buildResourceLookup,
   findMaterialEntry,
@@ -37,6 +38,8 @@ interface RegisteredPart {
   meshes: THREE.Mesh[];
   center: THREE.Vector3;
   bbox: THREE.Box3;
+  /** Исходный центр до взрыв-схемы — от него считается смещение. */
+  baseCenter: THREE.Vector3;
 }
 
 interface Hotspot {
@@ -89,6 +92,9 @@ export class Viewer {
   private pointerDownAt: { x: number; y: number } | null = null;
   private flight: CameraFlight | null = null;
   private archiveUrls: string[] = [];
+  private exploded = 0;
+  private explodedTarget = 0;
+  private readonly modelCenter = new THREE.Vector3();
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -155,6 +161,8 @@ export class Viewer {
   /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окружение. */
   clearModel(): void {
     this.selectPart(null);
+    this.exploded = 0;
+    this.explodedTarget = 0;
     if (this.modelRoot) {
       this.scene.remove(this.modelRoot);
       this.disposeObject(this.modelRoot);
@@ -332,6 +340,9 @@ export class Viewer {
       if (!partId) return;
 
       mesh.userData.partId = partId;
+      if (!mesh.userData.basePosition) {
+        mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
+      }
 
       const geometry = mesh.geometry as THREE.BufferGeometry & {
         computeBoundsTree?: () => void;
@@ -350,6 +361,7 @@ export class Viewer {
         meshes: [],
         center: new THREE.Vector3(),
         bbox: new THREE.Box3(),
+        baseCenter: new THREE.Vector3(),
       };
       entry.meshes.push(mesh);
       this.parts.set(partId, entry);
@@ -359,8 +371,44 @@ export class Viewer {
       part.bbox.makeEmpty();
       for (const mesh of part.meshes) part.bbox.expandByObject(mesh);
       part.bbox.getCenter(part.center);
+      part.baseCenter.copy(part.center);
     }
+    const union = new THREE.Box3();
+    for (const part of this.parts.values()) union.union(part.bbox);
+    if (!union.isEmpty()) union.getCenter(this.modelCenter);
     this.requestRender();
+  }
+
+  /** Взрыв-схема: целевое значение 0..1, плавно доводится в rAF-цикле. */
+  setExploded(target: number): void {
+    this.explodedTarget = Math.min(Math.max(target, 0), 1);
+    this.requestRender();
+  }
+
+  getExploded(): number {
+    return this.exploded;
+  }
+
+  /** Разводит зарегистрированные детали от центра модели на exploded * EXPLODED_SPREAD и обновляет хотспоты. */
+  private applyExploded(): void {
+    for (const part of this.parts.values()) {
+      const offset = computeExplodeOffset(part.baseCenter, this.modelCenter, this.exploded);
+      for (const mesh of part.meshes) {
+        const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
+        if (base) mesh.position.copy(base).add(offset);
+      }
+      part.bbox.makeEmpty();
+      for (const mesh of part.meshes) {
+        mesh.updateWorldMatrix(true, false);
+        part.bbox.expandByObject(mesh);
+      }
+      part.bbox.getCenter(part.center);
+    }
+    for (const hotspot of this.hotspots) {
+      const part = this.parts.get(hotspot.partId);
+      if (!part) continue;
+      hotspot.anchor.set(part.center.x, part.bbox.max.y + 0.06, part.center.z);
+    }
   }
 
   /** Создаёт HTML-хотспот над каждой зарегистрированной деталью. */
@@ -435,6 +483,14 @@ export class Viewer {
     // при демпфировании update() возбуждает 'change' -> requestRender()
     this.controls.update();
     if (this.flight) this.advanceFlight(performance.now());
+    if (this.exploded !== this.explodedTarget) {
+      this.exploded += (this.explodedTarget - this.exploded) * 0.18;
+      if (Math.abs(this.explodedTarget - this.exploded) < 0.001) {
+        this.exploded = this.explodedTarget;
+      }
+      this.applyExploded();
+      this.requestRender();
+    }
     if (this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
