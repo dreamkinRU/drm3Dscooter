@@ -7,8 +7,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
-    // base из vite.config.ts учитывается и в preview
-    baseURL: 'http://localhost:4173/drm3Dscooter',
+    // base из vite.config.ts учитывается и в preview.
+    // 127.0.0.1 вместо localhost: детерминированный IPv4, без IPv6-мисматча.
+    baseURL: 'http://127.0.0.1:4173/drm3Dscooter/',
     headless: true,
     actionTimeout: 15_000,
     // Софтверный WebGL (SwiftShader встроен в Chromium). На новых версиях
@@ -18,9 +19,13 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173/drm3Dscooter',
+    // --host 127.0.0.1: vite preview иногда слушает только ::1 (IPv6),
+    // из-за чего проверка готовности вечно ждёт ответа.
+    command: 'npm run preview -- --port 4173 --strictPort --host 127.0.0.1',
+    // Слэш на конце: без него vite preview отвечает 301-редиректом,
+    // а Playwright ждёт успешный (2xx) ответ.
+    url: 'http://127.0.0.1:4173/drm3Dscooter/',
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
   },
 });
