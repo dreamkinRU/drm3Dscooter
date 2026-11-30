@@ -6,10 +6,21 @@ import { buildPlaceholderScooter } from './placeholder-scooter';
 const container = document.querySelector<HTMLElement>('#viewer-container');
 const listEl = document.querySelector<HTMLUListElement>('#parts-list');
 const detailsEl = document.querySelector<HTMLElement>('#part-details');
+const uploadButtonEl = document.querySelector<HTMLButtonElement>('#upload-model');
+const fileInputEl = document.querySelector<HTMLInputElement>('#model-file-input');
+const uploadStatusEl = document.querySelector<HTMLElement>('#upload-status');
 
-if (!container || !listEl || !detailsEl) {
+if (
+  !container ||
+  !listEl ||
+  !detailsEl ||
+  !uploadButtonEl ||
+  !fileInputEl ||
+  !uploadStatusEl
+) {
   throw new Error(
-    'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details',
+    'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
+      '#upload-model, #model-file-input, #upload-status',
   );
 }
 
@@ -17,6 +28,9 @@ if (!container || !listEl || !detailsEl) {
 // и корректно работает внутри замыканий и function-деклараций.
 const listView = listEl;
 const detailsView = detailsEl;
+const uploadButton = uploadButtonEl;
+const fileInput = fileInputEl;
+const uploadStatus = uploadStatusEl;
 
 const viewer = new Viewer(container, {
   onPartSelect: (partId) => {
@@ -28,6 +42,7 @@ const viewer = new Viewer(container, {
 });
 
 buildPartsList();
+setupUpload();
 void loadModel();
 
 function buildPartsList(): void {
@@ -44,6 +59,43 @@ function buildPartsList(): void {
   }
 }
 
+function setupUpload(): void {
+  uploadButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    // Сброс, чтобы повторный выбор того же файла тоже вызвал change
+    fileInput.value = '';
+    if (file) void handleModelUpload(file);
+  });
+}
+
+async function handleModelUpload(file: File): Promise<void> {
+  setUploadStatus(`Загружаю «${file.name}»…`);
+  try {
+    const model = await viewer.loadGLBFile(file);
+    viewer.registerParts(demoCatalog, model);
+    attachHotspots();
+    viewer.requestRender();
+    const recognized = viewer.getRegisteredPartIds().length;
+    if (recognized > 0) {
+      setUploadStatus(`Готово: распознано деталей — ${recognized}`);
+    } else {
+      setUploadStatus(
+        'Модель загружена, но детали не распознаны: проверьте имена мешей',
+      );
+    }
+  } catch (error) {
+    console.error('Не удалось загрузить модель:', error);
+    setUploadStatus(
+      'Не удалось загрузить файл: ожидается .glb или самодостаточный .gltf',
+    );
+  }
+}
+
+function setUploadStatus(message: string): void {
+  uploadStatus.textContent = message;
+}
+
 async function loadModel(): Promise<void> {
   const modelUrl = 'models/scooter.glb';
   try {
@@ -57,19 +109,22 @@ async function loadModel(): Promise<void> {
   } catch {
     showPlaceholder();
   }
+  attachHotspots();
+  viewer.requestRender();
+}
 
-  // Хотспоты: имя детали над каждой частью
+/** Хотспоты: имя детали над каждой зарегистрированной частью. */
+function attachHotspots(): void {
   const labels: Record<string, string> = {};
   for (const part of Object.values(demoCatalog) as PartInfo[]) {
     labels[part.id] = part.name;
   }
   viewer.addHotspotsForParts(labels);
-  viewer.requestRender();
 }
 
 function showPlaceholder(): void {
   const placeholder = buildPlaceholderScooter();
-  viewer.addObject(placeholder);
+  viewer.setModel(placeholder);
   viewer.registerParts(demoCatalog, placeholder);
 }
 

@@ -60,6 +60,7 @@ export class Viewer {
   private readonly pickables: THREE.Mesh[] = [];
   private readonly hotspots: Hotspot[] = [];
   private readonly onPartSelect: (partId: string | null) => void;
+  private modelRoot: THREE.Object3D | null = null;
   private selectedPartId: string | null = null;
   private needsRender = true;
   private disposed = false;
@@ -114,13 +115,61 @@ export class Viewer {
     this.frameObject(root);
   }
 
+  /**
+   * Заменяет текущую модель: прежний корень удаляется из сцены вместе
+   * с геометрией, материалами и хотспотами, затем камера наводится на новую.
+   */
+  setModel(root: THREE.Object3D): void {
+    this.clearModel();
+    this.modelRoot = root;
+    this.scene.add(root);
+    this.frameObject(root);
+  }
+
+  /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окружение. */
+  clearModel(): void {
+    this.selectPart(null);
+    if (this.modelRoot) {
+      this.scene.remove(this.modelRoot);
+      this.disposeObject(this.modelRoot);
+      this.modelRoot = null;
+    }
+    for (const hotspot of this.hotspots) hotspot.element.remove();
+    this.hotspots.length = 0;
+    this.pickables.length = 0;
+    this.parts.clear();
+    this.requestRender();
+  }
+
   /** Загружает GLB (meshopt-сжатие поддерживается из коробки) и наводит камеру. */
   async loadGLB(url: string): Promise<THREE.Group> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(url);
-    this.addObject(gltf.scene);
+    this.setModel(gltf.scene);
     return gltf.scene;
+  }
+
+  /**
+   * Загружает модель из локального файла (File API) и заменяет текущую.
+   * Старая модель остаётся на месте, если файл не распарсился.
+   */
+  async loadGLBFile(file: File): Promise<THREE.Group> {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const gltf = await loader.loadAsync(objectUrl);
+      this.setModel(gltf.scene);
+      return gltf.scene;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  /** id деталей, распознанных в текущей модели по каталогу. */
+  getRegisteredPartIds(): string[] {
+    return Array.from(this.parts.keys());
   }
 
   /**
@@ -257,6 +306,28 @@ export class Viewer {
     this.camera.position.copy(center).add(new THREE.Vector3(radius, radius * 0.7, radius));
     this.controls.update();
     this.requestRender();
+  }
+
+  /** Рекурсивно освобождает геометрию, материалы и текстуры объекта. */
+  private disposeObject(root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const geometry = mesh.geometry as THREE.BufferGeometry & {
+        disposeBoundsTree?: () => void;
+      };
+      geometry.disposeBoundsTree?.();
+      geometry.dispose();
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        for (const value of Object.values(material)) {
+          if (value && (value as THREE.Texture).isTexture) {
+            (value as THREE.Texture).dispose();
+          }
+        }
+        material.dispose();
+      }
+    });
   }
 
   private focusPart(partId: string): void {

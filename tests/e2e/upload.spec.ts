@@ -1,0 +1,114 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Собирает минимальный валидный GLB: одна нода с треугольником,
+ * имя меша передаётся параметром. Нужен, чтобы проверить загрузку
+ * локального файла без бинарных фикстур в репозитории.
+ */
+function buildGlb(meshName: string): Buffer {
+  const positions = new Float32Array([-1, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const bin = Buffer.from(positions.buffer, positions.byteOffset, positions.byteLength);
+  const gltf = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: meshName }],
+    meshes: [{ name: meshName, primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [
+      {
+        componentType: 5126,
+        count: 3,
+        type: 'VEC3',
+        min: [-1, 0, 0],
+        max: [1, 1, 0],
+        bufferView: 0,
+        byteOffset: 0,
+      },
+    ],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: bin.length, target: 34962 }],
+    buffers: [{ byteLength: bin.length }],
+  };
+
+  const jsonBuf = Buffer.from(JSON.stringify(gltf), 'utf8');
+  const padJson = (4 - (jsonBuf.length % 4)) % 4;
+  const padBin = (4 - (bin.length % 4)) % 4;
+  const jsonChunkSize = 8 + jsonBuf.length + padJson;
+  const binChunkSize = 8 + bin.length + padBin;
+  const total = 12 + jsonChunkSize + binChunkSize;
+
+  const out = Buffer.alloc(total);
+  // Заголовок: magic 'glTF', версия 2, длина
+  out.write('glTF', 0, 4, 'ascii');
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(total, 8);
+  // Чанк JSON
+  out.writeUInt32LE(jsonChunkSize - 8, 12);
+  out.write('JSON', 16, 4, 'ascii');
+  jsonBuf.copy(out, 20);
+  // Спецификация glTF: JSON-чанк паддится пробелами (0x20), не нулями
+  out.fill(0x20, 20 + jsonBuf.length, 20 + jsonBuf.length + padJson);
+  // Чанк BIN
+  out.writeUInt32LE(binChunkSize - 8, 12 + jsonChunkSize);
+  out.write('BIN\0', 16 + jsonChunkSize, 4, 'ascii');
+  bin.copy(out, 20 + jsonChunkSize);
+  return out;
+}
+
+test('кнопка загрузки модели доступна', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.getByTestId('upload-model')).toBeVisible();
+  await expect(page.locator('#model-file-input')).toBeAttached();
+});
+
+test('загрузка GLB заменяет модель и распознаёт деталь по имени меша', async ({ page }) => {
+  await page.goto('/');
+
+  // Плейсхолдер с 8 хотспотами до загрузки
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('Deck'),
+  });
+
+  const status = page.getByTestId('upload-status');
+  await expect(status).toContainText('распознано деталей — 1');
+  // Старые хотспоты сняты, новый — один, с именем из каталога
+  await expect(page.locator('.hotspot')).toHaveCount(1);
+  await expect(page.locator('.hotspot')).toHaveText('Дека');
+
+  // Выбранная деталь по-прежнему кликабельна через список
+  await page.getByTestId('parts-list').locator('li', { hasText: 'Дека' }).click();
+  await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
+});
+
+test('модель с неизвестными мешами сообщает, что детали не распознаны', async ({ page }) => {
+  await page.goto('/');
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('unknown_part'),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('не распознаны');
+  await expect(page.locator('.hotspot')).toHaveCount(0);
+});
+
+test('битый файл не ломает вьюер, прежняя модель остаётся', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'broken.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: Buffer.from('это не glb, извините', 'utf8'),
+  });
+
+  await expect(page.getByTestId('upload-status')).toContainText('Не удалось загрузить');
+  // Плейсхолдер не тронут: загрузка не очищает сцену до успешного парсинга
+  await expect(page.locator('.hotspot')).toHaveCount(8);
+  await expect(page.locator('canvas')).toBeVisible();
+});
