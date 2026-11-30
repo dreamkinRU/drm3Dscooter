@@ -52,11 +52,11 @@ appVersionEl.textContent = `v${__APP_VERSION__}`;
 // Глобальные ловушки: любой необработанный error/unhandledrejection показываем в статусе загрузки,
 // чтобы "пустой экран без ошибки" больше не возникал
 window.addEventListener('error', (event) => {
-  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${event.message}`);
+  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${event.message}`, 'error');
 });
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason as Error | undefined;
-  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${reason?.message ?? String(reason)}`);
+  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${reason?.message ?? String(reason)}`, 'error');
 });
 
 const viewer = new Viewer(container, {
@@ -111,7 +111,7 @@ function setupUpload(): void {
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
   resetExplode();
-  setUploadStatus(`Загружаю «${file.name}»…`);
+  setUploadStatus(`Загружаю «${file.name}»…`, 'info');
   try {
     // таймаут: если парсинг завис (большой OBJ/FBX), показываем ошибку вместо "пустоты"
     const model = await Promise.race([
@@ -125,24 +125,28 @@ async function handleModelUpload(file: File): Promise<void> {
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
     if (recognized > 0) {
-      setUploadStatus(`Готово: распознано деталей — ${recognized}`);
+      setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
     } else {
       const meshCount = viewer.getMeshList().length;
       const names = viewer.getMeshNames().slice(0, 6).join(', ');
       setUploadStatus(
         `Модель загружена (мешей: ${meshCount}), но детали не распознаны: проверьте имена мешей${names ? ` (найдены: ${names})` : ''} — ниже панель ручного сопоставления`,
+        'warning',
       );
       showMappingPanel();
     }
   } catch (error) {
     console.error('Не удалось загрузить модель:', error);
     const detail = error instanceof Error && error.message ? `: ${error.message}` : '';
-    setUploadStatus(`Не удалось загрузить файл${detail || ': ожидается .glb, .gltf, .fbx, .obj или .zip'}`);
+    setUploadStatus(`Не удалось загрузить файл${detail || ': ожидается .glb, .gltf, .fbx, .obj или .zip'}`, 'error');
   }
 }
 
-function setUploadStatus(message: string): void {
+type StatusKind = 'info' | 'ok' | 'warning' | 'error';
+
+function setUploadStatus(message: string, kind: StatusKind = 'info'): void {
   uploadStatus.textContent = message;
+  uploadStatus.dataset.kind = kind;
 }
 
 /** Панель ручного сопоставления мешей модели деталям каталога (когда авто-распознавание не сработало). */
@@ -180,10 +184,10 @@ function showMappingPanel(): void {
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
     if (recognized > 0) {
-      setUploadStatus(`Готово: распознано деталей — ${recognized}`);
+      setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
       hideMappingPanel();
     } else {
-      setUploadStatus('Маппинг не применён: выберите хотя бы одну деталь');
+      setUploadStatus('Маппинг не применён: выберите хотя бы одну деталь', 'warning');
     }
   };
   mappingBlock.hidden = false;

@@ -21,6 +21,7 @@ import {
   resolveArchiveResource,
   unpackZip,
 } from './archive-model';
+import { ensureVertexNormals, setDoubleSided } from './model-prepare';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -42,6 +43,8 @@ interface RegisteredPart {
   bbox: THREE.Box3;
   /** Исходный центр до взрыв-схемы — от него считается смещение. */
   baseCenter: THREE.Vector3;
+  /** Исходный bbox до взрыв-схемы — в applyExploded он сдвигается на offset без обхода геометрии. */
+  baseBBox: THREE.Box3;
 }
 
 interface Hotspot {
@@ -64,8 +67,8 @@ export interface ViewerOptions {
   onPartSelect?: (partId: string | null) => void;
 }
 
-const HIGHLIGHT_COLOR = 0x2a6bff;
-const HIGHLIGHT_INTENSITY = 0.35;
+const HIGHLIGHT_COLOR = 0x4f7396;
+const HIGHLIGHT_INTENSITY = 0.3;
 
 /**
  * Вьюер 3D-модели с рендером «по требованию»: кадр рисуется только при
@@ -129,6 +132,16 @@ export class Viewer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
+    // IBL (scene.environment) освещает только PBR-материалы (MeshStandardMaterial из GLB).
+    // OBJ/MTL и часть FBX дают MeshPhong/Lambert — без классических источников света они чёрные.
+    this.scene.add(new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, 0.85));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(3, 5, 2);
+    this.scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xbfd0e0, 0.6);
+    fillLight.position.set(-4, 2.5, -3);
+    this.scene.add(fillLight);
+
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
     this.handleResize();
@@ -158,6 +171,7 @@ export class Viewer {
    */
   setModel(root: THREE.Object3D): void {
     this.clearModel();
+    ensureVertexNormals(root);
     this.modelRoot = root;
     this.scene.add(root);
     this.frameObject(root);
@@ -211,6 +225,7 @@ export class Viewer {
         root = await new FBXLoader().loadAsync(objectUrl);
       } else if (format === 'obj') {
         root = await new OBJLoader().loadAsync(objectUrl);
+        setDoubleSided(root);
       } else if (format === 'gltf') {
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
@@ -280,6 +295,7 @@ export class Viewer {
         objLoader.setMaterials(materials);
       }
       root = await objLoader.loadAsync(modelUrl);
+      setDoubleSided(root);
     } else {
       throw new Error(`В архиве не найдена модель: ${modelPath}`);
     }
@@ -379,6 +395,7 @@ export class Viewer {
         center: new THREE.Vector3(),
         bbox: new THREE.Box3(),
         baseCenter: new THREE.Vector3(),
+        baseBBox: new THREE.Box3(),
       };
       entry.meshes.push(mesh);
       this.parts.set(partId, entry);
@@ -389,6 +406,7 @@ export class Viewer {
       for (const mesh of part.meshes) part.bbox.expandByObject(mesh);
       part.bbox.getCenter(part.center);
       part.baseCenter.copy(part.center);
+      part.baseBBox.copy(part.bbox);
     }
     const union = new THREE.Box3();
     for (const part of this.parts.values()) union.union(part.bbox);
@@ -426,12 +444,10 @@ export class Viewer {
         const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
         if (base) mesh.position.copy(base).add(offset);
       }
-      part.bbox.makeEmpty();
-      for (const mesh of part.meshes) {
-        mesh.updateWorldMatrix(true, false);
-        part.bbox.expandByObject(mesh);
-      }
-      part.bbox.getCenter(part.center);
+      // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода вершин каждый кадр
+      part.bbox.min.copy(part.baseBBox.min).add(offset);
+      part.bbox.max.copy(part.baseBBox.max).add(offset);
+      part.center.copy(part.baseCenter).add(offset);
     }
     for (const hotspot of this.hotspots) {
       const part = this.parts.get(hotspot.partId);
