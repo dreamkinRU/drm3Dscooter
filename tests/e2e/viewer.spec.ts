@@ -96,3 +96,16 @@ test('дефолтно грузится реальная модель public/mod
   expect(count).toBeLessThan(8);
   await expect(page.locator('.hotspot', { hasText: 'Переднее колесо' })).toHaveCount(1);
 });
+
+test('в шапке показана версия сборки (vX.Y.Z)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('app-version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+});
+
+test('необработанная ошибка (unhandledrejection) показывается в статусе загрузки', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    Promise.reject(new Error('boom-test'));
+  });
+  await expect(page.getByTestId('upload-status')).toContainText('boom-test');
+});

@@ -13,6 +13,7 @@ const mappingBlockEl = document.querySelector<HTMLElement>('#mapping-block');
 const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
 const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
+const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 
 if (
   !container ||
@@ -24,11 +25,12 @@ if (
   !mappingBlockEl ||
   !mappingListEl ||
   !mappingApplyEl ||
-  !explodeRangeEl
+  !explodeRangeEl ||
+  !appVersionEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
-      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range',
+      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version',
   );
 }
 
@@ -43,6 +45,19 @@ const mappingBlock = mappingBlockEl;
 const mappingList = mappingListEl;
 const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
+
+// Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
+appVersionEl.textContent = `v${__APP_VERSION__}`;
+
+// Глобальные ловушки: любой необработанный error/unhandledrejection показываем в статусе загрузки,
+// чтобы "пустой экран без ошибки" больше не возникал
+window.addEventListener('error', (event) => {
+  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${event.message}`);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason as Error | undefined;
+  setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${reason?.message ?? String(reason)}`);
+});
 
 const viewer = new Viewer(container, {
   onPartSelect: (partId) => {
@@ -98,7 +113,13 @@ async function handleModelUpload(file: File): Promise<void> {
   resetExplode();
   setUploadStatus(`Загружаю «${file.name}»…`);
   try {
-    const model = await viewer.loadModelFile(file);
+    // таймаут: если парсинг завис (большой OBJ/FBX), показываем ошибку вместо "пустоты"
+    const model = await Promise.race([
+      viewer.loadModelFile(file),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('превышено время загрузки (60 с)')), 60_000),
+      ),
+    ]);
     viewer.registerParts(demoCatalog, model);
     attachHotspots();
     viewer.requestRender();
