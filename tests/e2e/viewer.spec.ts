@@ -186,14 +186,31 @@ test('рулетка: 2 клика по модели дают замер в мм
   );
   expect(mode).toBe(true);
 
-  const box = await page.getByTestId('viewer').boundingBox();
-  expect(box).not.toBeNull();
-  const cx = box!.x + box!.width / 2;
-  const cy = box!.y + box!.height / 2;
-  // кликаем по сетке вокруг центра: центр модели может быть «дыркой» между деталями
-  for (const [dx, dy] of [[-60, -60], [60, 60], [-60, 60], [60, -60], [0, -80], [0, 80], [-100, 0], [100, 0]]) {
-    await page.mouse.click(cx + dx, cy + dy);
-  }
+  // клики по canvas в спроецированных точках bbox модели (центр может быть «дыркой» между деталями)
+  await page.evaluate(() => {
+    const v = (window as unknown as { __viewer: any }).__viewer;
+    const canvas = document.querySelector('#viewer-container canvas') as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    const box = v.modelBox as { min: any; max: any; getCenter(t: any): any; getSize(t: any): any };
+    const center = box.getCenter(new box.min.constructor());
+    const size = box.getSize(new box.min.constructor());
+    const toScreen = (p: any) => {
+      const ndc = p.clone().project(v.camera);
+      return [rect.x + ((ndc.x + 1) / 2) * rect.width, rect.y + ((1 - ndc.y) / 2) * rect.height];
+    };
+    const click = (x: number, y: number) =>
+      canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    // сетка точек внутри bbox: как минимум две попадут по поверхности модели
+    for (const fx of [0.3, 0.5, 0.7]) {
+      for (const fy of [0.3, 0.5, 0.7]) {
+        const p = center.clone();
+        p.x += (fx - 0.5) * size.x;
+        p.y += (fy - 0.5) * size.y;
+        const [x, y] = toScreen(p);
+        click(x, y);
+      }
+    }
+  });
   await expect
     .poll(
       async () =>
@@ -411,10 +428,10 @@ test('basis-транскодер для KTX2-текстур отдаётся с 
 test('дефолтно грузится реальная модель public/models/scooter.glb (не плейсхолдер)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  // у реальной модели распознаётся часть деталей (имена + позиция), но не больше 8
+  // у реальной модели распознаётся часть деталей (имена + позиция), но не больше 16 (каталог расширен)
   const count = await page.locator('.hotspot').count();
   expect(count).toBeGreaterThan(0);
-  expect(count).toBeLessThanOrEqual(8);
+  expect(count).toBeLessThanOrEqual(16);
   await expect(page.locator('.hotspot', { hasText: 'Переднее колесо' })).toHaveCount(1);
 });
 
@@ -442,6 +459,9 @@ test('раздел «Освещение»: слайдеры меняют све�
   expect(before.key).toBeCloseTo(2.6, 5);
   expect(before.exposure).toBeCloseTo(1.15, 5);
 
+  // слайдеры живут в модалке освещения
+  await page.getByTestId('btn-lighting').click();
+  await expect(page.getByTestId('lighting-modal')).toBeVisible();
   await page.getByTestId('light-key').fill('400');
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
   await page.getByTestId('light-exposure').fill('50');
@@ -452,8 +472,11 @@ test('раздел «Освещение»: слайдеры меняют све�
   await waitForModel(page);
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
 
+  await page.getByTestId('btn-lighting').click();
   await page.getByTestId('lighting-reset').click();
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(2.6, 5);
+  await page.getByTestId('lighting-close').click();
+  await expect(page.getByTestId('lighting-modal')).not.toBeVisible();
 });
 
 test('тулбар: автовращение, подписи, сброс камеры, снимок PNG', async ({ page }) => {

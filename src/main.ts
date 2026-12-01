@@ -22,7 +22,7 @@ import {
 
 const container = document.querySelector<HTMLElement>('#viewer-container');
 const listEl = document.querySelector<HTMLUListElement>('#parts-list');
-const detailsEl = document.querySelector<HTMLElement>('#part-details');
+const detailsEl = document.querySelector<HTMLElement>('#part-details-body');
 const uploadButtonEl = document.querySelector<HTMLButtonElement>('#upload-model');
 const fileInputEl = document.querySelector<HTMLInputElement>('#model-file-input');
 const uploadStatusEl = document.querySelector<HTMLElement>('#upload-status');
@@ -73,6 +73,7 @@ if (
   !container ||
   !listEl ||
   !detailsEl ||
+  !document.querySelector('#part-details') ||
   !uploadButtonEl ||
   !fileInputEl ||
   !uploadStatusEl ||

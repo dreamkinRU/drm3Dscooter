@@ -48,24 +48,6 @@
           <label class="hint" for="clip-range">Сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
           <input id="clip-range" data-testid="clip-range" type="range" min="0" max="100" value="0" />
         </div>
-          <div class="lighting-row">
-            <label for="light-fill">Заполняющий</label>
-            <input id="light-fill" data-testid="light-fill" type="range" min="0" max="200" value="90" />
-          </div>
-          <div class="lighting-row">
-            <label for="light-hemi">Небо/земля</label>
-            <input id="light-hemi" data-testid="light-hemi" type="range" min="0" max="200" value="110" />
-          </div>
-          <div class="lighting-row">
-            <label for="light-ambient">Фоновый</label>
-            <input id="light-ambient" data-testid="light-ambient" type="range" min="0" max="100" value="35" />
-          </div>
-          <div class="lighting-row">
-            <label for="light-exposure">Экспозиция</label>
-            <input id="light-exposure" data-testid="light-exposure" type="range" min="50" max="200" value="115" />
-          </div>
-          <button id="lighting-reset" type="button" data-testid="lighting-reset">Сбросить свет</button>
-        </div>
         <div id="catalog-block">
           <p class="hint">Мои модели (сохраняются в этом браузере)</p>
           <button id="catalog-save" type="button" data-testid="catalog-save" disabled>
@@ -93,7 +75,7 @@
       </main>
       <section id="part-details" data-testid="part-details">
         <div id="part-groups" data-testid="part-groups"></div>
-        <p class="hint">Выберите деталь в списке или кликните по ней на модели</p>
+        <div id="part-details-body"></div>
       </section>
     </div>
     <dialog id="lighting-modal" data-testid="lighting-modal">
@@ -102,11 +84,28 @@
         <button id="lighting-close" type="button" data-testid="lighting-close" title="Закрыть">✕</button>
       </div>
       <div id="lighting-block">
-        <p class="hint">Освещение</p>
         <div class="lighting-row">
           <label for="light-key">Основной свет</label>
           <input id="light-key" data-testid="light-key" type="range" min="0" max="400" value="260" />
         </div>
+        <div class="lighting-row">
+          <label for="light-fill">Заполняющий</label>
+          <input id="light-fill" data-testid="light-fill" type="range" min="0" max="200" value="90" />
+        </div>
+        <div class="lighting-row">
+          <label for="light-hemi">Небо/земля</label>
+          <input id="light-hemi" data-testid="light-hemi" type="range" min="0" max="200" value="110" />
+        </div>
+        <div class="lighting-row">
+          <label for="light-ambient">Фоновый</label>
+          <input id="light-ambient" data-testid="light-ambient" type="range" min="0" max="100" value="35" />
+        </div>
+        <div class="lighting-row">
+          <label for="light-exposure">Экспозиция</label>
+          <input id="light-exposure" data-testid="light-exposure" type="range" min="50" max="200" value="115" />
+        </div>
+        <button id="lighting-reset" type="button" data-testid="lighting-reset">Сбросить свет</button>
+      </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
