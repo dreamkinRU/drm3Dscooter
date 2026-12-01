@@ -424,7 +424,7 @@ test('редактор взрыв-схемы: угол отлёта, повор�
   expect(JSON.parse(stored ?? '{}')).toMatchObject({ yawDeg: 45, spinDeg: 60, durationMs: 1200 });
 });
 
-test('кнопка загрузки — иконка в шапке после логотипа, с тултипом и без текста', async ({ page }) => {
+test('кнопка загрузки — иконка в подвале рядом с логотипом, с тултипом и без текста', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
   const btn = page.getByTestId('upload-model');
@@ -434,8 +434,8 @@ test('кнопка загрузки — иконка в шапке после л
   const text = (await btn.textContent()) ?? '';
   expect(text.trim().length).toBeLessThanOrEqual(2);
   // в шапке, сразу после заголовка
-  const inHeader = await btn.evaluate((el) => el.closest('h1') !== null);
-  expect(inHeader).toBe(true);
+  const inFooter = await btn.evaluate((el) => el.closest('#app-footer') !== null);
+  expect(inFooter).toBe(true);
 });
 
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
