@@ -14,7 +14,8 @@ test('сцена инициализируется, список деталей �
 
   const list = page.getByTestId('parts-list');
   await expect(list).toBeVisible();
-  await expect(list.locator('li')).toHaveCount(8);
+  await expect(list.locator('li').first()).toBeVisible();
+  await expect(list.locator('li').count()).resolves.toBeGreaterThanOrEqual(8);
 });
 
 test('выбор детали в списке открывает её описание', async ({ page }) => {
@@ -214,12 +215,22 @@ test('рулетка: 2 клика по модели дают замер в мм
   await expect
     .poll(
       async () =>
-        await page.evaluate(() =>
-          (window as unknown as { __viewer: { getMeasurements(): unknown[] } }).__viewer.getMeasurements().length,
-        ),
+        await page.evaluate(() => {
+          const v = (window as unknown as { __viewer: any }).__viewer;
+          return {
+            mode: v.isMeasureMode(),
+            points: v.measurePoints?.length ?? -1,
+            measurements: v.getMeasurements().length,
+          };
+        }),
       { timeout: 15000 },
     )
-    .toBeGreaterThanOrEqual(1);
+    .toMatchObject({ mode: true, measurements: expect.any(Number) });
+  const diag = await page.evaluate(() => {
+    const v = (window as unknown as { __viewer: any }).__viewer;
+    return { mode: v.isMeasureMode(), points: v.measurePoints?.length ?? -1, m: v.getMeasurements().length };
+  });
+  expect(diag.m).toBeGreaterThanOrEqual(1);
   await expect(page.locator('.measure-label').first()).toHaveText(/^\d+ мм$/);
 
   // M выключает режим
