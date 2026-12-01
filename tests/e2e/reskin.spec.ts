@@ -50,7 +50,18 @@ test('toast: ошибка загрузки и успех показываютс�
     buffer: buildGlb('Deck'),
   });
   await expect(page.getByTestId('upload-status')).toContainText('распознано деталей');
-  await expect(page.locator('[data-testid="toast"]', { hasText: 'распознано деталь' }).first()).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const el = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="toast"]')).find((t) =>
+          (t.textContent ?? '').includes('распознано деталей'),
+        );
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }),
+    )
+    .toBe(true);
 });
 
 test('a11y: aria-label на icon-only кнопках, aria у dialog, focus-visible с двумя контурами', async ({ page }) => {
@@ -110,6 +121,20 @@ test('мобильный (390px): правая панель — bottom sheet (н
   await toggle.click(); // full -> collapsed
   await expect(panel).toHaveClass(/snap-collapsed/);
   const handle = page.getByTestId('sheet-handle');
+  // ждём конца CSS-перехода (transform 0.24s): boundingBox стабилен, иначе drag уйдёт в canvas
+  let prevY = -1;
+  await expect
+    .poll(
+      async () => {
+        const b = await handle.boundingBox();
+        const y = b?.y ?? -1;
+        const stable = Math.abs(y - prevY) < 1;
+        prevY = y;
+        return stable && y > 0;
+      },
+      { timeout: 3000 },
+    )
+    .toBe(true);
   const box = await handle.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
