@@ -218,35 +218,12 @@ test('рулетка: 2 клика по модели дают замер в мм
   await expect
     .poll(
       async () =>
-        await page.evaluate(() => {
-          const v = (window as unknown as { __viewer: any }).__viewer;
-          return {
-            mode: v.isMeasureMode(),
-            points: v.measurePoints?.length ?? -1,
-            measurements: v.getMeasurements().length,
-          };
-        }),
+        await page.evaluate(
+          () => (window as unknown as { __viewer: { getMeasurements(): unknown[] } }).__viewer.getMeasurements().length,
+        ),
       { timeout: 15000 },
     )
-    .toMatchObject({ mode: true, measurements: expect.any(Number) });
-  const diag = await page.evaluate(() => {
-    const v = (window as unknown as { __viewer: any }).__viewer;
-    const canvas = document.querySelector('#viewer-container canvas') as HTMLCanvasElement;
-    const rect = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }),
-    );
-    const c = v.modelBox.getCenter(new v.modelBox.min.constructor());
-    return {
-      mode: v.isMeasureMode(),
-      points: v.measurePoints?.length ?? -1,
-      m: v.getMeasurements().length,
-      boxEmpty: v.modelBox.isEmpty(),
-      center: [c.x, c.y, c.z].map((n: number) => Number(n.toFixed(3))),
-      canvasSize: [rect.width, rect.height],
-    };
-  });
-  expect(diag.m, JSON.stringify(diag)).toBeGreaterThanOrEqual(1);
+    .toBeGreaterThanOrEqual(1);
   await expect(page.locator('.measure-label').first()).toHaveText(/^\d+ мм$/);
 
   // M выключает режим
@@ -264,9 +241,13 @@ test('рулетка: 2 клика по модели дают замер в мм
   );
   expect(mode).toBe(false);
 
-  // клик по лейблу удаляет замер
+  // клик по лейблу удаляет замер (dispatch: метки могут перекрываться и перехватывать pointer events)
   while ((await page.locator('.measure-label').count()) > 0) {
-    await page.locator('.measure-label').first().click();
+    await page.evaluate(() => {
+      document
+        .querySelector('.measure-label')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
   }
   await expect(page.locator('.measure-label')).toHaveCount(0);
 });
