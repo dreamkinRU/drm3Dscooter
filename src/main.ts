@@ -1,4 +1,7 @@
+import './ui/tokens.css';
 import './style.css';
+import { button, section, sliderRow } from './ui/components';
+import { icon } from './ui/icons';
 import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
 import {
   catalogId,
@@ -32,6 +35,271 @@ import {
 } from './state';
 import { suggestPartId } from './mapping-suggest';
 import { type ExplodeMode, type ExplodeSettings } from './exploded-view';
+
+// Тулбар, compare-bar, аккордеон и футер собираются билдерами из src/ui (id/data-testid сохранены).
+function buildToolbar(): void {
+  const toolbar = document.querySelector<HTMLElement>('#viewer-toolbar');
+  if (!toolbar) return;
+  toolbar.textContent = '';
+  toolbar.append(
+    button({ id: 'btn-lighting', testid: 'btn-lighting', icon: 'light', title: 'Освещение' }),
+    button({ id: 'btn-snapshot', testid: 'btn-snapshot', icon: 'snapshot', label: 'Снимок', title: 'Снимок PNG (S)' }),
+    button({
+      id: 'btn-reset-camera',
+      testid: 'btn-reset-camera',
+      icon: 'target',
+      label: 'Камера',
+      title: 'Сбросить камеру (R)',
+    }),
+    button({ id: 'btn-rotate', testid: 'btn-rotate', icon: 'rotate', label: 'Вращение', title: 'Автовращение' }),
+    button({
+      id: 'btn-labels',
+      testid: 'btn-labels',
+      icon: 'labels',
+      label: 'Названия',
+      title: 'Названия деталей: скрыть / показать / редактировать положение (L)',
+    }),
+    button({
+      id: 'btn-measure',
+      testid: 'btn-measure',
+      icon: 'ruler',
+      label: 'Рулетка',
+      title: 'Рулетка: 2 клика по модели (M)',
+    }),
+    button({
+      id: 'btn-compare',
+      testid: 'btn-compare',
+      icon: 'compare',
+      label: 'Сравнить',
+      title: 'Сравнить две модели рядом (V)',
+    }),
+    button({
+      id: 'btn-ar',
+      testid: 'btn-ar',
+      icon: 'phone',
+      label: 'AR',
+      title: 'AR: модель в реальном масштабе через камеру телефона (WebXR)',
+    }),
+  );
+}
+
+function buildCompareBar(): void {
+  const bar = document.querySelector<HTMLElement>('#compare-bar');
+  if (!bar) return;
+  bar.textContent = '';
+  const hint = document.createElement('span');
+  hint.className = 'hint';
+  hint.textContent = 'Модель B:';
+  const upload = button({
+    id: 'compare-upload',
+    testid: 'compare-upload',
+    icon: 'upload',
+    label: 'Загрузить',
+    title: 'Загрузить вторую модель (.glb / .fbx / .obj / .zip)',
+  });
+  const name = document.createElement('span');
+  name.id = 'compare-name';
+  name.dataset.testid = 'compare-name';
+  const exit = button({
+    id: 'compare-exit',
+    testid: 'compare-exit',
+    icon: 'close',
+    title: 'Выйти из режима сравнения',
+  });
+  const fileInput = document.createElement('input');
+  fileInput.id = 'compare-file-input';
+  fileInput.type = 'file';
+  fileInput.accept = '.glb,.gltf,.fbx,.obj,.zip';
+  fileInput.hidden = true;
+  bar.append(hint, upload, name, exit, fileInput);
+}
+
+function buildAccordion(): void {
+  const acc = document.querySelector<HTMLElement>('#right-accordion');
+  if (!acc) return;
+  acc.textContent = '';
+
+  const explodeSec = section({ id: 'acc-explode', title: 'Взрыв-схема', open: true });
+  const explodeBlock = document.createElement('div');
+  explodeBlock.id = 'explode-block';
+  const explodeSlider = sliderRow({
+    label: 'Взрыв-схема',
+    value: '0%',
+    min: 0,
+    max: 100,
+    testid: 'explode-range',
+    valueTestid: 'explode-value',
+    valueId: 'explode-value',
+    inputValue: 0,
+  });
+  explodeBlock.append(explodeSlider.label, explodeSlider.input);
+  const explodeHint = document.createElement('p');
+  explodeHint.className = 'hint';
+  explodeHint.id = 'explode-hint';
+  explodeHint.dataset.testid = 'explode-hint';
+  explodeBlock.appendChild(explodeHint);
+  const settings = document.createElement('div');
+  settings.className = 'explode-settings';
+  const modeLabel = document.createElement('label');
+  modeLabel.className = 'hint';
+  modeLabel.htmlFor = 'explode-mode';
+  modeLabel.textContent = 'Направление разделения (общее)';
+  const modeSelect = document.createElement('select');
+  modeSelect.id = 'explode-mode';
+  modeSelect.dataset.testid = 'explode-mode';
+  for (const [value, text] of [
+    ['radial', 'От центра модели'],
+    ['proportional', 'По расстоянию от центра'],
+    ['vertical', 'Вертикально (вверх/вниз)'],
+  ]) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = text;
+    modeSelect.appendChild(opt);
+  }
+  settings.append(modeLabel, modeSelect);
+  const strength = sliderRow({
+    label: 'Сила (общая)',
+    value: '100%',
+    min: 25,
+    max: 200,
+    testid: 'explode-strength',
+    valueTestid: 'explode-strength-value',
+    inputValue: 100,
+  });
+  const yaw = sliderRow({
+    label: 'Угол отклонения',
+    value: '0°',
+    min: -90,
+    max: 90,
+    testid: 'explode-yaw',
+    valueTestid: 'explode-yaw-value',
+    inputValue: 0,
+  });
+  const spin = sliderRow({
+    label: 'Поворот деталей',
+    value: '0°',
+    min: 0,
+    max: 120,
+    testid: 'explode-spin',
+    valueTestid: 'explode-spin-value',
+    inputValue: 0,
+  });
+  const duration = sliderRow({
+    label: 'Скорость анимации',
+    value: '600 мс',
+    min: 100,
+    max: 2000,
+    step: 50,
+    testid: 'explode-duration',
+    valueTestid: 'explode-duration-value',
+    inputValue: 600,
+  });
+  settings.append(strength.label, strength.input, yaw.label, yaw.input, spin.label, spin.input, duration.label, duration.input);
+  explodeBlock.appendChild(settings);
+  const partsHint = document.createElement('p');
+  partsHint.className = 'hint';
+  partsHint.textContent = 'Сила показа деталей:';
+  const explodeParts = document.createElement('div');
+  explodeParts.id = 'explode-parts';
+  explodeParts.dataset.testid = 'explode-parts';
+  const explodeExport = button({
+    id: 'explode-export',
+    testid: 'explode-export',
+    label: 'Экспорт взрыва (.glb)',
+  });
+  explodeBlock.append(partsHint, explodeParts, explodeExport);
+  explodeSec.details.appendChild(explodeBlock);
+
+  const partsSec = section({ id: 'acc-parts', title: 'Редактор деталей' });
+  const mappingOpen = button({
+    id: 'mapping-open',
+    testid: 'mapping-open',
+    label: 'Сопоставить меши вручную',
+  });
+  const mappingBlock = document.createElement('div');
+  mappingBlock.id = 'mapping-block';
+  mappingBlock.hidden = true;
+  const mappingHint = document.createElement('p');
+  mappingHint.className = 'hint';
+  mappingHint.textContent = 'Детали не распознаны — сопоставьте меши вручную (сохраняется):';
+  const mappingList = document.createElement('div');
+  mappingList.id = 'mapping-list';
+  const mappingApply = button({ id: 'mapping-apply', testid: 'mapping-apply', label: 'Применить' });
+  mappingBlock.append(mappingHint, mappingList, mappingApply);
+  partsSec.details.append(mappingOpen, mappingBlock);
+
+  const clipSec = section({ id: 'acc-clip', title: 'Сечение', open: true });
+  const clipBlock = document.createElement('div');
+  clipBlock.id = 'clip-block';
+  const clipSlider = sliderRow({
+    label: 'Общее сечение сверху',
+    value: '0%',
+    min: 0,
+    max: 100,
+    testid: 'clip-range',
+    valueTestid: 'clip-value',
+    valueId: 'clip-value',
+    inputValue: 0,
+  });
+  clipBlock.append(clipSlider.label, clipSlider.input);
+  const lockRow = document.createElement('label');
+  lockRow.className = 'hint clip-lock-row';
+  lockRow.htmlFor = 'clip-lock';
+  const clipLock = document.createElement('input');
+  clipLock.id = 'clip-lock';
+  clipLock.dataset.testid = 'clip-lock';
+  clipLock.type = 'checkbox';
+  lockRow.append(clipLock, icon('lock'), document.createTextNode(' замок: общий срез заблокирован'));
+  const clipHint = document.createElement('p');
+  clipHint.className = 'hint';
+  clipHint.textContent = 'Срез по показанной детали:';
+  const clipParts = document.createElement('div');
+  clipParts.id = 'clip-parts';
+  clipParts.dataset.testid = 'clip-parts';
+  clipBlock.append(lockRow, clipHint, clipParts);
+  clipSec.details.appendChild(clipBlock);
+
+  acc.append(explodeSec.details, partsSec.details, clipSec.details);
+}
+
+function buildFooter(): void {
+  const footer = document.querySelector<HTMLElement>('#app-footer');
+  if (!footer) return;
+  footer.textContent = '';
+  const logo = document.createElement('span');
+  logo.className = 'footer-logo';
+  logo.textContent = 'drm3Dscooter';
+  const version = document.createElement('span');
+  version.id = 'app-version';
+  version.className = 'version';
+  version.dataset.testid = 'app-version';
+  const catalogBtn = button({
+    id: 'btn-catalog',
+    testid: 'btn-catalog',
+    icon: 'catalog',
+    label: 'Каталог самокатов',
+    title: 'Каталог самокатов — сохранённые в этом браузере модели',
+  });
+  const uploadBtn = button({
+    id: 'upload-model',
+    testid: 'upload-model',
+    icon: 'upload',
+    className: 'icon-btn',
+    title: 'Загрузить свою модель (.glb / .fbx / .obj / .zip)',
+  });
+  const fileInput = document.createElement('input');
+  fileInput.id = 'model-file-input';
+  fileInput.type = 'file';
+  fileInput.accept = '.glb,.gltf,.fbx,.obj,.zip';
+  fileInput.hidden = true;
+  footer.append(logo, version, catalogBtn, uploadBtn, fileInput);
+}
+
+buildToolbar();
+buildCompareBar();
+buildAccordion();
+buildFooter();
 
 const container = document.querySelector<HTMLElement>('#viewer-container');
 const detailsEl = document.querySelector<HTMLElement>('#part-details-body');
@@ -879,18 +1147,18 @@ async function renderCatalog(): Promise<void> {
     download.className = 'catalog-download';
     download.dataset.testid = 'catalog-download';
     download.title = 'Скачать файл';
-    download.textContent = '⬇';
+    download.appendChild(icon('download'));
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'catalog-edit';
     edit.dataset.testid = 'catalog-edit';
     edit.title = 'Переименовать';
-    edit.textContent = '✎';
+    edit.appendChild(icon('edit'));
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'catalog-del';
     del.dataset.testid = 'catalog-delete';
-    del.textContent = '✕';
+    del.appendChild(icon('close'));
     const actions = document.createElement('div');
     actions.className = 'catalog-actions';
     actions.append(open, download, edit, del);
