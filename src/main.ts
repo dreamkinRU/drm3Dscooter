@@ -21,7 +21,6 @@ import {
 } from './exploded-view';
 
 const container = document.querySelector<HTMLElement>('#viewer-container');
-const listEl = document.querySelector<HTMLUListElement>('#parts-list');
 const detailsEl = document.querySelector<HTMLElement>('#part-details-body');
 const uploadButtonEl = document.querySelector<HTMLButtonElement>('#upload-model');
 const fileInputEl = document.querySelector<HTMLInputElement>('#model-file-input');
@@ -61,13 +60,11 @@ const catalogSaveEl = document.querySelector<HTMLButtonElement>('#catalog-save')
 const catalogListEl = document.querySelector<HTMLUListElement>('#catalog-list');
 const catalogClearEl = document.querySelector<HTMLButtonElement>('#catalog-clear');
 const catalogTotalEl = document.querySelector<HTMLElement>('#catalog-total');
-const partsFilterEl = document.querySelector<HTMLInputElement>('#parts-filter');
 const btnSnapshotEl = document.querySelector<HTMLButtonElement>('#btn-snapshot');
 const btnResetCameraEl = document.querySelector<HTMLButtonElement>('#btn-reset-camera');
 const btnRotateEl = document.querySelector<HTMLButtonElement>('#btn-rotate');
 const btnLabelsEl = document.querySelector<HTMLButtonElement>('#btn-labels');
 const btnMeasureEl = document.querySelector<HTMLButtonElement>('#btn-measure');
-const btnEditHotspotsEl = document.querySelector<HTMLButtonElement>('#btn-edit-hotspots');
 const btnCompareEl = document.querySelector<HTMLButtonElement>('#btn-compare');
 const compareBarEl = document.querySelector<HTMLElement>('#compare-bar');
 const compareUploadEl = document.querySelector<HTMLButtonElement>('#compare-upload');
@@ -78,7 +75,6 @@ const btnArEl = document.querySelector<HTMLButtonElement>('#btn-ar');
 
 if (
   !container ||
-  !listEl ||
   !detailsEl ||
   !document.querySelector('#part-details') ||
   !uploadButtonEl ||
@@ -113,13 +109,11 @@ if (
   !catalogListEl ||
   !catalogClearEl ||
   !catalogTotalEl ||
-  !partsFilterEl ||
   !btnSnapshotEl ||
   !btnResetCameraEl ||
   !btnRotateEl ||
   !btnLabelsEl ||
   !btnMeasureEl ||
-  !btnEditHotspotsEl ||
   !btnCompareEl ||
   !compareBarEl ||
   !compareUploadEl ||
@@ -129,17 +123,16 @@ if (
   !btnArEl
 ) {
   throw new Error(
-    'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
+    'Нарушена структура DOM: требуются #viewer-container, #part-details, ' +
       '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #explode-mode, #explode-strength, #app-version, ' +
       '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset), ' +
       '#catalog-block (#catalog-save, #catalog-list, #catalog-clear, #catalog-total), ' +
-      '#parts-filter, #viewer-toolbar (#btn-snapshot, #btn-reset-camera, #btn-rotate, #btn-labels)',
+      '#viewer-toolbar (#btn-snapshot, #btn-reset-camera, #btn-rotate, #btn-labels, #btn-compare, #btn-ar)',
   );
 }
 
 // Ненулевые алиасы: тип, суженный проверкой выше, фиксируется в объявлении
 // и корректно работает внутри замыканий и function-деклараций.
-const listView = listEl;
 const detailsView = detailsEl;
 const uploadButton = uploadButtonEl;
 const fileInput = fileInputEl;
@@ -172,13 +165,11 @@ const catalogSave = catalogSaveEl;
 const catalogList = catalogListEl;
 const catalogClear = catalogClearEl;
 const catalogTotal = catalogTotalEl;
-const partsFilter = partsFilterEl;
 const btnSnapshot = btnSnapshotEl;
 const btnResetCamera = btnResetCameraEl;
 const btnRotate = btnRotateEl;
 const btnLabels = btnLabelsEl;
 const btnMeasure = btnMeasureEl;
-const btnEditHotspots = btnEditHotspotsEl;
 const btnCompare = btnCompareEl;
 const compareBar = compareBarEl;
 const compareUpload = compareUploadEl;
@@ -186,7 +177,6 @@ const compareName = compareNameEl;
 const compareExit = compareExitEl;
 const compareFileInput = compareFileInputEl;
 const btnAr = btnArEl;
-const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -233,9 +223,6 @@ const viewer = new Viewer(container, {
   onAnchorsChange: (anchors) => saveAnchorsForCurrentModel(anchors),
   onArStateChange: (active) => btnAr.classList.toggle('active', active),
   onPartSelect: (partId) => {
-    for (const li of Array.from(listView.children) as HTMLElement[]) {
-      li.classList.toggle('active', li.dataset.partId === partId);
-    }
     for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
       btn.classList.toggle('active', btn.dataset.partId === partId);
     }
@@ -320,13 +307,11 @@ function saveExplodeSettings(settings: ExplodeSettings): void {
   }
 }
 
-buildPartsList();
 setupUpload();
 setupExplode();
 setupLighting();
 setupCatalog();
 setupViewerToolbar();
-setupPartsFilter();
 setupClipping();
 setupHotkeys();
 setupCompare();
@@ -386,7 +371,7 @@ function setupExplode(): void {
   });
 }
 
-/** Горячие клавиши: E — взрыв, C — сечение, L — подписи, R — камера, S — снимок, V — сравнение моделей. */
+/** Горячие клавиши: E — взрыв, C — сечение, L — режим названий (скрыть/показать/редактировать), R — камера, S — снимок, V — сравнение моделей. */
 function setupHotkeys(): void {
   window.addEventListener('keydown', (event) => {
     const target = event.target as HTMLElement | null;
@@ -488,15 +473,19 @@ function setupLighting(): void {
 /** Режим сравнения двух моделей: split-view с перетаскиваемым разделителем и загрузкой модели B. */
 /** AR-режим (WebXR immersive-ar): модель в реальном масштабе на полу через камеру телефона. */
 function setupAr(): void {
+  // на телефоне (узкий экран) длинные подсказки в статус не выводим — они занимают 2 строки; достаточно подсветки кнопки
+  const isPhoneLayout = (): boolean => window.matchMedia('(max-width: 900px)').matches;
   btnAr.addEventListener('click', () => {
     if (viewer.isArActive()) {
       viewer.stopAR();
       return;
     }
-    setUploadStatus('Проверяю поддержку AR (WebXR)…', 'info');
+    if (!isPhoneLayout()) setUploadStatus('Проверяю поддержку AR (WebXR)…', 'info');
     void viewer.startAR().then((ok) => {
       if (ok) {
-        setUploadStatus('AR: наведите камеру на пол и коснитесь экрана, чтобы поставить модель', 'info');
+        if (!isPhoneLayout()) {
+          setUploadStatus('AR: наведите камеру на пол и коснитесь экрана, чтобы поставить модель', 'info');
+        }
       } else {
         setUploadStatus(
           'AR не поддерживается этим устройством/браузером: нужен WebXR immersive-ar (например, Chrome на Android)',
@@ -516,10 +505,7 @@ function setupCompare(): void {
         viewer.setMeasureMode(false);
         btnMeasure.classList.remove('active');
       }
-      if (viewer.isHotspotEditMode()) {
-        viewer.setHotspotEditMode(false);
-        btnEditHotspots.classList.remove('active');
-      }
+      if (labelsMode === 'edit') applyLabelsMode('visible');
       viewer.setCompareMode(true);
       compareBar.hidden = false;
       btnCompare.classList.add('active');
@@ -557,6 +543,19 @@ function setupCompare(): void {
   });
 }
 
+/** Режимы кнопки «Название»: hidden — не показывать, visible — показать, edit — редактировать привязку. */
+type LabelsMode = 'hidden' | 'visible' | 'edit';
+const LABELS_NEXT: Record<LabelsMode, LabelsMode> = { visible: 'edit', edit: 'hidden', hidden: 'visible' };
+let labelsMode: LabelsMode = 'visible';
+
+function applyLabelsMode(mode: LabelsMode): void {
+  labelsMode = mode;
+  viewer.setLabelsVisible(mode !== 'hidden');
+  viewer.setHotspotEditMode(mode === 'edit');
+  btnLabels.classList.toggle('active', mode !== 'hidden');
+  btnLabels.classList.toggle('edit', mode === 'edit');
+}
+
 function setupViewerToolbar(): void {
   btnSnapshot.addEventListener('click', () => {
     const dataUrl = viewer.captureSnapshot();
@@ -572,21 +571,12 @@ function setupViewerToolbar(): void {
     viewer.setAutoRotate(on);
     btnRotate.classList.toggle('active', on);
   });
-  btnLabels.addEventListener('click', () => {
-    const hidden = viewerContainer.classList.contains('hotspots-hidden');
-    viewer.setLabelsVisible(hidden);
-    btnLabels.classList.toggle('active', hidden);
-  });
-  btnLabels.classList.add('active');
+  btnLabels.addEventListener('click', () => applyLabelsMode(LABELS_NEXT[labelsMode]));
+  applyLabelsMode('visible');
   btnMeasure.addEventListener('click', () => {
     const on = !viewer.isMeasureMode();
     viewer.setMeasureMode(on);
     btnMeasure.classList.toggle('active', on);
-  });
-  btnEditHotspots.addEventListener('click', () => {
-    const on = !viewer.isHotspotEditMode();
-    viewer.setHotspotEditMode(on);
-    btnEditHotspots.classList.toggle('active', on);
   });
   btnLighting.addEventListener('click', () => {
     if (!lightingModal.open) lightingModal.showModal();
@@ -635,8 +625,6 @@ function renderPartGroups(): void {
   partGroups.textContent = '';
   const registered = new Set(viewer.getRegisteredPartIds());
   for (const group of PART_GROUPS) {
-    const buttons = group.buttons.filter((b) => registered.has(b.partId));
-    if (buttons.length === 0) continue;
     const wrap = document.createElement('div');
     wrap.className = 'part-group';
     const title = document.createElement('span');
@@ -644,13 +632,15 @@ function renderPartGroups(): void {
     title.textContent = group.title;
     const row = document.createElement('div');
     row.className = 'part-group-buttons';
-    for (const b of buttons) {
+    for (const b of group.buttons) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'part-btn';
       btn.dataset.testid = `part-btn-${b.partId}`;
       btn.dataset.partId = b.partId;
       btn.textContent = b.label;
+      // деталь не назначена ни одному мешу модели — красная обводка
+      if (!registered.has(b.partId)) btn.classList.add('part-unassigned');
       btn.addEventListener('click', () => viewer.selectPart(b.partId, { focus: true }));
       row.appendChild(btn);
     }
@@ -663,16 +653,6 @@ function setupClipping(): void {
   clipRange.addEventListener('input', () => {
     clipValue.textContent = `${clipRange.value}%`;
     viewer.setClipping(Number(clipRange.value) / 100);
-  });
-}
-
-function setupPartsFilter(): void {
-  partsFilter.addEventListener('input', () => {
-    const query = partsFilter.value.trim().toLowerCase();
-    for (const li of Array.from(listView.children) as HTMLElement[]) {
-      const text = (li.textContent ?? '').toLowerCase();
-      li.style.display = !query || text.includes(query) ? '' : 'none';
-    }
   });
 }
 
@@ -775,6 +755,7 @@ async function saveCurrentToCatalog(): Promise<void> {
       addedAt: Date.now(),
       thumb,
       partsCount: viewer.getRegisteredPartIds().length,
+      anchors: viewer.getAnchorOverrides(),
       blob,
     });
     await renderCatalog();
@@ -789,6 +770,11 @@ async function openFromCatalog(id: string): Promise<void> {
   const record = await getModel(id);
   if (!record) return;
   await handleModelUpload(new File([record.blob], record.storedName, { type: record.blob.type }));
+  // привязки названий, сохранённые в каталоге вместе с моделью
+  if (record.anchors && Object.keys(record.anchors).length > 0) {
+    viewer.setAnchorOverrides(record.anchors);
+    saveAnchorsForCurrentModel(record.anchors);
+  }
 }
 
 async function renderCatalog(): Promise<void> {
@@ -869,50 +855,6 @@ function pluralModels(n: number): string {
   if (mod10 === 1 && mod100 !== 11) return 'модель';
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'модели';
   return 'моделей';
-}
-
-function buildPartsList(): void {
-  listView.textContent = '';
-  const seen = new Set<string>();
-  for (const part of Object.values(demoCatalog) as PartInfo[]) {
-    if (seen.has(part.id)) continue;
-    seen.add(part.id);
-    const li = document.createElement('li');
-    li.dataset.partId = part.id;
-    li.textContent = part.name;
-    li.tabIndex = 0;
-    li.setAttribute('role', 'button');
-    li.addEventListener('click', () => viewer.selectPart(part.id, { focus: true }));
-    listView.appendChild(li);
-  }
-  // стрелки/Home/End — перемещение по списку, Enter — выбрать и навести камеру
-  listView.addEventListener('keydown', (event) => {
-    const items = (Array.from(listView.children) as HTMLElement[]).filter(
-      (li) => li.style.display !== 'none',
-    );
-    const current = items.indexOf(document.activeElement as HTMLElement);
-    let next = -1;
-    if (event.key === 'ArrowDown') next = current < 0 ? 0 : Math.min(current + 1, items.length - 1);
-    else if (event.key === 'ArrowUp') next = current < 0 ? items.length - 1 : Math.max(current - 1, 0);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = items.length - 1;
-    else if (event.key === 'Enter' || event.key === ' ') {
-      const li = document.activeElement as HTMLElement | null;
-      if (li?.dataset.partId) {
-        event.preventDefault();
-        viewer.selectPart(li.dataset.partId, { focus: true });
-      }
-      return;
-    } else {
-      return;
-    }
-    event.preventDefault();
-    const li = items[next];
-    if (li) {
-      li.focus();
-      if (li.dataset.partId) viewer.selectPart(li.dataset.partId, { focus: false });
-    }
-  });
 }
 
 function setupUpload(): void {

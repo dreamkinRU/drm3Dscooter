@@ -8,11 +8,6 @@
   <body>
     <div id="app">
       <aside id="parts-panel">
-        <h1>
-          drm3Dscooter
-          <span id="app-version" class="version" data-testid="app-version"></span>
-          <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)">⬆</button>
-        </h1>
         <div id="upload-block">
           <input id="model-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
           <p id="upload-status" class="hint" data-testid="upload-status"></p>
@@ -59,8 +54,6 @@
             <button id="catalog-clear" type="button" data-testid="catalog-clear">Очистить всё</button>
           </div>
         </div>
-        <input id="parts-filter" data-testid="parts-filter" type="search" placeholder="Поиск детали…" />
-        <ul id="parts-list" data-testid="parts-list"></ul>
       </aside>
       <main id="viewer-container" data-testid="viewer">
         <div id="viewer-toolbar">
@@ -68,9 +61,8 @@
           <button id="btn-snapshot" type="button" data-testid="btn-snapshot" title="Снимок PNG (S)">📷 Снимок</button>
           <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" title="Сбросить камеру (R)">🎯 Камера</button>
           <button id="btn-rotate" type="button" data-testid="btn-rotate" title="Автовращение">🔄 Вращение</button>
-          <button id="btn-labels" type="button" data-testid="btn-labels" title="Подписи деталей (L)">🏷 Подписи</button>
+          <button id="btn-labels" type="button" data-testid="btn-labels" title="Названия деталей: скрыть / показать / редактировать положение (L)">🏷 Название</button>
           <button id="btn-measure" type="button" data-testid="btn-measure" title="Рулетка: 2 клика по модели (M)">📏 Рулетка</button>
-          <button id="btn-edit-hotspots" type="button" data-testid="btn-edit-hotspots" title="Редактировать привязку меток: перетащите метку, двойной клик — сброс">✏ Метки</button>
           <button id="btn-compare" type="button" data-testid="btn-compare" title="Сравнить две модели рядом (V)">⫶ Сравнить</button>
           <button id="btn-ar" type="button" data-testid="btn-ar" title="AR: модель в реальном масштабе через камеру телефона (WebXR)">📱 AR</button>
         </div>
@@ -87,6 +79,11 @@
         <div id="part-details-body"></div>
       </section>
     </div>
+    <footer id="app-footer" data-testid="app-footer">
+      <span class="footer-logo">drm3Dscooter</span>
+      <span id="app-version" class="version" data-testid="app-version"></span>
+      <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)">⬆</button>
+    </footer>
     <dialog id="lighting-modal" data-testid="lighting-modal">
       <div class="modal-head">
         <p class="hint">Освещение</p>

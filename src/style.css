@@ -36,6 +36,7 @@ body {
 #app {
   display: grid;
   grid-template-columns: 280px 1fr 320px;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100vh;
 }
 
@@ -763,12 +764,14 @@ body {
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  opacity: 0.62;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 }
 
 .hotspot:hover {
   border-color: var(--accent-2);
   box-shadow: var(--glow);
+  opacity: 0.95;
 }
 
 .hotspot-hidden {
@@ -909,7 +912,21 @@ body {
 @media (max-width: 900px) {
   #app {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 55vh auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    height: 100dvh;
+  }
+
+  #parts-panel {
+    max-height: 34vh;
+  }
+
+  #part-details {
+    max-height: 28vh;
+  }
+
+  .hotspot {
+    font-size: 11px;
+    padding: 4px 10px;
   }
 }
 
@@ -1001,4 +1018,47 @@ body {
 #viewer-container.ar-active .measure-label {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* --- правая панель: нераспознанная деталь — красная обводка; кнопка «Название» в режиме редактирования --- */
+.part-btn.part-unassigned {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.part-btn.part-unassigned:hover {
+  border-color: var(--error);
+  background: rgba(217, 138, 138, 0.12);
+}
+
+#viewer-toolbar button.edit {
+  border-style: dashed;
+  border-color: var(--warning);
+  color: var(--text);
+}
+
+/* --- подвал приложения: логотип + версия + загрузка модели; отображается всегда --- */
+#app-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  backdrop-filter: blur(14px);
+}
+
+#app-footer .footer-logo {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  background: linear-gradient(90deg, #d7dee8, #a9b6c6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+#app-footer .icon-btn {
+  margin-left: auto;
 }

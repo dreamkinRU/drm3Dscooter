@@ -1404,7 +1404,13 @@ export class Viewer {
       if (visible[i].y - visible[i - 1].y < MIN_GAP) visible[i].y = visible[i - 1].y + MIN_GAP;
     }
     for (const { hotspot, x, y } of visible) {
-      hotspot.element.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+      // на узком экране (телефон) метка не должна уходить за край — прижимаем внутрь
+      const halfW = hotspot.element.offsetWidth / 2 + 6;
+      const minX = Math.min(halfW, rect.width / 2);
+      const maxX = Math.max(rect.width - halfW, rect.width / 2);
+      const cx = Math.min(Math.max(x, minX), maxX);
+      const cy = Math.max(y, 10);
+      hotspot.element.style.transform = `translate(-50%, -50%) translate(${cx}px, ${cy}px)`;
     }
   }
 }

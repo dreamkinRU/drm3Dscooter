@@ -1,28 +1,31 @@
 import { expect, test, type Page } from '@playwright/test';
+import { buildGlb } from './glb-fixture';
 
 /** Ждёт, пока дефолтная модель загрузится и появится хотя бы один хотспот. */
 async function waitForModel(page: Page): Promise<void> {
   await expect(page.locator('.hotspot').first()).toBeAttached();
 }
 
-test('сцена инициализируется, список деталей отображается', async ({ page }) => {
+test('сцена инициализируется, панель деталей (группы кнопок справа) отображается', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
 
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
 
-  const list = page.getByTestId('parts-list');
-  await expect(list).toBeVisible();
-  await expect(list.locator('li').first()).toBeVisible();
-  await expect(list.locator('li').count()).resolves.toBeGreaterThanOrEqual(8);
+  // левый список деталей убран — детали только в правой панели (группы кнопок)
+  await expect(page.getByTestId('parts-list')).toHaveCount(0);
+  await expect(page.getByTestId('parts-filter')).toHaveCount(0);
+  const buttons = page.locator('#part-groups .part-btn');
+  await expect(buttons.first()).toBeVisible();
+  await expect(buttons.count()).resolves.toBeGreaterThanOrEqual(8);
 });
 
 test('выбор детали в списке открывает её описание', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
 
-  const deck = page.getByTestId('parts-list').locator('li', { hasText: 'Дека' });
+  const deck = page.getByTestId('part-btn-deck');
   await deck.click();
 
   const details = page.getByTestId('part-details');
@@ -44,7 +47,7 @@ test('выбор детали в списке наводит камеру на �
   const readTransform = () => handlebarHotspot.evaluate((el) => el.style.transform);
 
   const before = await readTransform();
-  await page.getByTestId('parts-list').locator('li', { hasText: 'Руль' }).click();
+  await page.getByTestId('part-btn-handlebar').click();
 
   // ждём окончания полёта (800 мс) и проверяем, что хотспот уехал; плавность — в unit-тестах smoothstep/computeFocusPose
   await page.waitForTimeout(1500);
@@ -128,7 +131,7 @@ test('хотспоты не накладываются друг на друга 
   }
 });
 
-test('клавиатурная навигация: E — взрыв, L — подписи, C — сечение, стрелки по списку деталей', async ({ page }) => {
+test('горячие клавиши: E — взрыв, L — режим названий (цикл), C — сечение; в input не срабатывают', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
 
@@ -137,10 +140,14 @@ test('клавиатурная навигация: E — взрыв, L — по�
   await page.keyboard.press('e');
   await expect(page.getByTestId('explode-value')).toHaveText('0%');
 
+  // L — цикл режимов «Название»: visible -> edit -> hidden -> visible
+  await page.keyboard.press('l');
+  await expect(page.getByTestId('viewer')).toHaveClass(/hotspot-edit-mode/);
   await page.keyboard.press('l');
   await expect(page.getByTestId('viewer')).toHaveClass(/hotspots-hidden/);
   await page.keyboard.press('l');
   await expect(page.getByTestId('viewer')).not.toHaveClass(/hotspots-hidden/);
+  await expect(page.getByTestId('viewer')).not.toHaveClass(/hotspot-edit-mode/);
 
   await page.keyboard.press('c');
   await expect(page.getByTestId('clip-value')).toHaveText('50%');
@@ -148,20 +155,9 @@ test('клавиатурная навигация: E — взрыв, L — по�
   await expect(page.getByTestId('clip-value')).toHaveText('0%');
 
   // в фокусе input — горячие клавиши не срабатывают
-  await page.getByTestId('parts-filter').press('e');
+  await page.getByTestId('explode-range').focus();
+  await page.keyboard.press('e');
   await expect(page.getByTestId('explode-value')).toHaveText('0%');
-
-  // очищаем фильтр, чтобы все пункты списка снова были видимы
-  await page.getByTestId('parts-filter').fill('');
-
-  // навигация по списку деталей стрелками
-  const items = page.locator('#parts-list li');
-  await expect(items).not.toHaveCount(0);
-  await items.first().focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(1)).toHaveClass(/active/);
-  await page.keyboard.press('Enter');
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#part=/);
 });
 
 test('экспорт взрыв-схемы в .glb (текущее разведённое состояние)', async ({ page }) => {
@@ -256,7 +252,7 @@ test('заметка к детали: сохраняется в localStorage и 
   await page.goto('/');
   await waitForModel(page);
   // выбираем деталь через список (хотспот на экране движется при damping — клик по нему нестабилен)
-  const handlebarItem = page.locator('#parts-list li').filter({ hasText: /^Руль$/ });
+  const handlebarItem = page.getByTestId('part-btn-handlebar');
   await handlebarItem.click();
   await page.getByTestId('note-text').fill('проверить болты после 100 км');
   await page.getByTestId('note-url').fill('https://example.com/rulevaya');
@@ -267,7 +263,7 @@ test('заметка к детали: сохраняется в localStorage и 
 
   await page.reload();
   await waitForModel(page);
-  await page.locator('#parts-list li').filter({ hasText: /^Руль$/ }).click();
+  await page.getByTestId('part-btn-handlebar').click();
   await expect(page.getByTestId('note-text')).toHaveValue('проверить болты после 100 км');
   await expect(page.getByTestId('note-url')).toHaveValue('https://example.com/rulevaya');
 });
@@ -276,7 +272,7 @@ test('редактор меток: drag хотспота сохраняет пр
   await page.goto('/');
   await waitForModel(page);
 
-  await page.getByTestId('btn-edit-hotspots').click();
+  await page.getByTestId('btn-labels').click(); // visible -> edit
   const editMode = await page.evaluate(() =>
     (window as unknown as { __viewer: { isHotspotEditMode(): boolean } }).__viewer.isHotspotEditMode(),
   );
@@ -341,21 +337,39 @@ test('редактор меток: drag хотспота сохраняет пр
   expect(after).toBeGreaterThanOrEqual(1);
 });
 
-test('hotspot-метки видимы (регресс: случайно не скрыть все visibility:hidden)', async ({ page }) => {
+test('кнопка «Название»: 3 режима — показать / редактировать / скрыть (цикл)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  const container = page.getByTestId('viewer');
+  const btn = page.getByTestId('btn-labels');
   const hotspot = page.locator('.hotspot').first();
-  await expect(hotspot).toBeAttached();
-  const visibility = await hotspot.evaluate(
-    (el) => getComputedStyle(el).visibility,
-  );
-  expect(visibility).toBe('visible');
-  // и после переключения 🏷 Подписи они снова видимы
+  const visibility = () => hotspot.evaluate((el) => getComputedStyle(el).visibility);
+
+  // старт: visible
+  expect(await visibility()).toBe('visible');
+  await expect(container).not.toHaveClass(/hotspots-hidden/);
+
+  await btn.click(); // visible -> edit
+  await expect(container).toHaveClass(/hotspot-edit-mode/);
+  await expect(btn).toHaveClass(/edit/);
+  expect(await visibility()).toBe('visible');
+
+  await btn.click(); // edit -> hidden
+  await expect(container).toHaveClass(/hotspots-hidden/);
+  await expect(btn).not.toHaveClass(/edit/);
+  expect(await visibility()).toBe('hidden');
+
+  await btn.click(); // hidden -> visible
+  await expect(container).not.toHaveClass(/hotspots-hidden/);
+  await expect(container).not.toHaveClass(/hotspot-edit-mode/);
+  await expect(btn).not.toHaveClass(/edit/);
+  expect(await visibility()).toBe('visible');
+
+  // hotkey L — тот же цикл
   await page.keyboard.press('l');
-  await page.keyboard.press('l');
-  const visibility2 = await hotspot.evaluate((el) => getComputedStyle(el).visibility);
-  expect(visibility2).toBe('visible');
+  await expect(container).toHaveClass(/hotspot-edit-mode/);
 });
+
 
 test('группы кнопок деталей в правой панели: 4 секции, клик выбирает деталь', async ({ page }) => {
   await page.goto('/');
@@ -365,7 +379,8 @@ test('группы кнопок деталей в правой панели: 4 �
   await expect(page.locator('.part-group-title').first()).toHaveText('Рулевая');
   // на демо-модели есть Руль, но нет Демпфера — кнопки только для распознанных деталей
   await expect(page.getByTestId('part-btn-handlebar')).toBeVisible();
-  await expect(page.getByTestId('part-btn-damper')).toHaveCount(0);
+  await expect(page.getByTestId('part-btn-handlebar')).not.toHaveClass(/part-unassigned/);
+  await expect(page.getByTestId('part-btn-damper')).toHaveClass(/part-unassigned/);
   await page.getByTestId('part-btn-handlebar').click();
   await expect(page.getByTestId('part-btn-handlebar')).toHaveClass(/active/);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#part=handlebar');
@@ -501,7 +516,9 @@ test('тулбар: автовращение, подписи, сброс кам�
   await rotateBtn.click();
   await expect.poll(isRotating).toBe(false);
 
-  // подписи скрываются классом на контейнере
+  // «Название»: цикл visible -> edit -> hidden -> visible
+  await page.getByTestId('btn-labels').click();
+  await expect(page.getByTestId('viewer')).toHaveClass(/hotspot-edit-mode/);
   await page.getByTestId('btn-labels').click();
   await expect(page.getByTestId('viewer')).toHaveClass(/hotspots-hidden/);
   await page.getByTestId('btn-labels').click();
@@ -524,25 +541,33 @@ test('хеш #part= выбирает деталь при открытии, кл�
   await waitForModel(page);
   await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
 
-  await page.getByTestId('parts-list').locator('li', { hasText: 'Руль' }).click();
+  await page.getByTestId('part-btn-handlebar').click();
   await expect
     .poll(async () => page.evaluate(() => window.location.hash))
     .toBe('#part=handlebar');
   await expect(page.getByTestId('part-details')).toContainText('Руль');
 });
 
-test('фильтр деталей скрывает несовпадающие строки списка', async ({ page }) => {
+test('нераспознанные детали в правой панели — красная обводка (part-unassigned)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  const items = page.getByTestId('parts-list').locator('li');
-  const total = await items.count();
-  expect(total).toBeGreaterThan(1);
-  await page.getByTestId('parts-filter').fill('руль');
-  await expect(items.filter({ hasText: 'Руль' })).toHaveCount(1);
-  await expect(items.filter({ hasNotText: 'руль' }).first()).toBeHidden();
-  await page.getByTestId('parts-filter').fill('');
-  await expect(items.first()).toBeVisible();
+  // у дефолтной модели Демпфер не распознан — красная обводка
+  const damper = page.getByTestId('part-btn-damper');
+  await expect(damper).toHaveClass(/part-unassigned/);
+  expect(await damper.evaluate((el) => getComputedStyle(el).borderColor)).toBe('rgb(217, 138, 138)');
+  await expect(page.getByTestId('part-btn-handlebar')).not.toHaveClass(/part-unassigned/);
+
+  // после загрузки модели только с Дekой: Дека назначена, Руль — нет
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('Deck'),
+  });
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await expect(page.getByTestId('part-btn-deck')).not.toHaveClass(/part-unassigned/);
+  await expect(page.getByTestId('part-btn-handlebar')).toHaveClass(/part-unassigned/);
 });
+
 
 test('сечение модели: слайдер двигает clipping-плоскость, есть процент', async ({ page }) => {
   await page.goto('/');
@@ -560,10 +585,78 @@ test('сечение модели: слайдер двигает clipping-пло
 test('заголовок с бейджем версии влезает, горизонтального скролла нет', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  await expect(page.locator('#parts-panel h1')).toContainText('drm3Dscooter');
-  await expect(page.locator('#parts-panel h1 .version')).toBeVisible();
+  // шапка (логотип/версия/загрузка) живёт в подвале и всегда видна
+  await expect(page.getByTestId('app-footer')).toContainText('drm3Dscooter');
+  await expect(page.getByTestId('app-version')).toBeVisible();
+  await expect(page.getByTestId('upload-model')).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('понятие «Батарея» единообразно: везде «Батарея», без «Аккумулятор»', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('part-btn-battery_pack').click();
+  await expect(page.getByTestId('part-details').locator('h2')).toHaveText('Батарея');
+  await expect(page.getByTestId('part-details')).toContainText('SC-BAT-01');
+  await expect(page.locator('body')).not.toContainText('Аккумулятор');
+});
+
+test('привязки названий сохраняются в каталог вместе с моделью и применяются при открытии', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'scooter.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('Deck'),
+  });
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+
+  await page.evaluate(() =>
+    (window as unknown as { __viewer: { setAnchorOverrides(a: Record<string, [number, number, number]>): void } }).__viewer.setAnchorOverrides({
+      deck: [0.1, 0.2, 0.3],
+    }),
+  );
+  await page.getByTestId('catalog-save').click();
+  await expect(page.getByTestId('upload-status')).toContainText('Сохранено в каталог');
+
+  // открыть из каталога — сохранённая привязка применяется
+  await page.getByTestId('catalog-open').first().click();
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  const anchors = await page.evaluate(
+    () => (window as unknown as { __viewer: { getAnchorOverrides(): Record<string, [number, number, number]> } }).__viewer.getAnchorOverrides(),
+  );
+  expect(anchors.deck).toEqual([0.1, 0.2, 0.3]);
+});
+
+test('мобильная версия (390px): подвал с логотипом/версией/загрузкой всегда прижат внизу, метки полупрозрачные и в пределах экрана', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await waitForModel(page);
+
+  const footer = page.getByTestId('app-footer');
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText('drm3Dscooter');
+  await expect(page.getByTestId('app-version')).toBeVisible();
+  await expect(page.getByTestId('upload-model')).toBeVisible();
+  const fb = await footer.boundingBox();
+  expect(fb).not.toBeNull();
+  expect((fb as { y: number; height: number }).y + (fb as { height: number }).height).toBeGreaterThanOrEqual(844 - 2);
+
+  // метки полупрозрачные
+  const opacity = await page
+    .locator('.hotspot')
+    .first()
+    .evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(opacity).toBeLessThan(0.9);
+  expect(opacity).toBeGreaterThan(0.3);
+
+  // ни одна метка не выходит за правый край экрана
+  const count = await page.locator('.hotspot').count();
+  for (let i = 0; i < count; i += 1) {
+    const box = await page.locator('.hotspot').nth(i).boundingBox();
+    if (box) expect(box.x + box.width).toBeLessThanOrEqual(390 + 1);
+  }
 });

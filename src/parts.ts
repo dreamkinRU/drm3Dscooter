@@ -134,7 +134,7 @@ export const demoCatalog: PartsCatalog = {
   },
   battery_pack: {
     id: 'battery_pack',
-    name: 'Аккумулятор',
+    name: 'Батарея',
     description:
       'Съёмная батарея в корпусе под декой. Отвечает за запас хода; снимается для зарядки дома.',
     articul: 'SC-BAT-01',

@@ -89,7 +89,7 @@ test('загрузка GLB заменяет модель и распознаёт
   await expect(page.locator('.hotspot')).toHaveText('Дека');
 
   // Выбранная деталь по-прежнему кликабельна через список
-  await page.getByTestId('parts-list').locator('li', { hasText: 'Дека' }).click();
+  await page.getByTestId('part-btn-deck').click();
   await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
 });
 

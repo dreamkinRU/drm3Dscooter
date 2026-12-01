@@ -17,6 +17,8 @@ export interface CatalogEntry {
   thumb: string | null;
   /** сколько деталей распозналось при сохранении */
   partsCount: number;
+  /** ручные привязки названий (partId -> anchor), сохранённые вместе с моделью */
+  anchors: Record<string, [number, number, number]> | null;
 }
 
 export interface CatalogRecord extends CatalogEntry {
@@ -76,6 +78,7 @@ export async function listModels(): Promise<CatalogEntry[]> {
           addedAt: record.addedAt,
           thumb: record.thumb,
           partsCount: record.partsCount ?? 0,
+          anchors: record.anchors ?? null,
         };
         return entry;
       })

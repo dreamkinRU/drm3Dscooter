@@ -104,3 +104,14 @@ test('AR: без поддержки WebXR показываем понятное 
   await expect(page.getByTestId('btn-ar')).not.toHaveClass(/active/);
   await expect(page.locator('#viewer-container')).not.toHaveClass(/ar-active/);
 });
+
+test('AR на телефоне (390px): длинная подсказка «наведите камеру» не показывается', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.getByTestId('btn-ar').click();
+  // headless без WebXR -> предупреждение показываем, а длинную AR-подсказку — нет
+  await expect(page.getByTestId('upload-status')).toContainText('AR не поддерживается');
+  await expect(page.getByTestId('upload-status')).not.toContainText('наведите');
+});
