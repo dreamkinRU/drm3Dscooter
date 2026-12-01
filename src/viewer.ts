@@ -206,6 +206,36 @@ export class Viewer {
     return { ...this.lighting };
   }
 
+  /** Сброс камеры на обзор всей модели. */
+  resetCamera(): void {
+    this.cancelFlight();
+    if (this.modelRoot) this.frameObject(this.modelRoot);
+    this.requestRender();
+  }
+
+  setAutoRotate(on: boolean): void {
+    this.controls.autoRotate = on;
+    this.controls.autoRotateSpeed = 1.5;
+    this.requestRender();
+  }
+
+  isAutoRotate(): boolean {
+    return this.controls.autoRotate;
+  }
+
+  /** Показать/скрыть подписи-hotspot поверх модели. */
+  setLabelsVisible(visible: boolean): void {
+    this.container.classList.toggle('hotspots-hidden', !visible);
+  }
+
+  /** Снимок вьюпорта в полном разрешении (dataURL PNG). */
+  captureSnapshot(): string | null {
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    if (!src.width || !src.height) return null;
+    return src.toDataURL('image/png');
+  }
+
   /**
    * Превью текущего кадра (для каталога моделей). Рендерим синхронно и сразу
    * копируем в 2D-canvas — буфер валиден в рамках одной задачи.

@@ -134,3 +134,62 @@ test('раздел «Освещение»: слайдеры меняют све�
   await page.getByTestId('lighting-reset').click();
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(2.6, 5);
 });
+
+test('тулбар: автовращение, подписи, сброс камеры, снимок PNG', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  // автовращение включается/выключается
+  const rotateBtn = page.getByTestId('btn-rotate');
+  await rotateBtn.click();
+  await expect
+    .poll(async () => (window as unknown as { __viewer: { isAutoRotate(): boolean } }).__viewer.isAutoRotate())
+    .toBe(true);
+  await expect(rotateBtn).toHaveClass(/active/);
+  await rotateBtn.click();
+  await expect
+    .poll(async () => (window as unknown as { __viewer: { isAutoRotate(): boolean } }).__viewer.isAutoRotate())
+    .toBe(false);
+
+  // подписи скрываются классом на контейнере
+  await page.getByTestId('btn-labels').click();
+  await expect(page.getByTestId('viewer')).toHaveClass(/hotspots-hidden/);
+  await page.getByTestId('btn-labels').click();
+  await expect(page.getByTestId('viewer')).not.toHaveClass(/hotspots-hidden/);
+
+  // снимок -> download
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('btn-snapshot').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^drm3dscooter-.*\.png$/);
+
+  // сброс камеры не падает
+  await page.getByTestId('btn-reset-camera').click();
+  await expect(page.locator('.hotspot').first()).toBeAttached();
+});
+
+test('хеш #part= выбирает деталь при открытии, клик по детали обновляет URL', async ({ page }) => {
+  await page.goto('/#part=deck');
+  await waitForModel(page);
+  await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
+
+  await page.getByTestId('parts-list').locator('li', { hasText: 'Руль' }).click();
+  await expect
+    .poll(async () => page.evaluate(() => window.location.hash))
+    .toBe('#part=handlebar');
+  await expect(page.getByTestId('part-details')).toContainText('Руль');
+});
+
+test('фильтр деталей скрывает несовпадающие строки списка', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const items = page.getByTestId('parts-list').locator('li');
+  const total = await items.count();
+  expect(total).toBeGreaterThan(1);
+  await page.getByTestId('parts-filter').fill('руль');
+  await expect(items.filter({ hasText: 'Руль' })).toHaveCount(1);
+  await expect(items.filter({ hasNotText: 'руль' }).first()).toBeHidden();
+  await page.getByTestId('parts-filter').fill('');
+  await expect(items.first()).toBeVisible();
+});

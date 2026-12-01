@@ -2,6 +2,7 @@ import './style.css';
 import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
 import {
   catalogId,
+  clearCatalog,
   deleteModel,
   formatBytes,
   getModel,
@@ -10,6 +11,7 @@ import {
   saveModel,
   type CatalogEntry,
 } from './catalog';
+import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
 
@@ -34,6 +36,13 @@ const lightingEls = {
 const lightingResetEl = document.querySelector<HTMLButtonElement>('#lighting-reset');
 const catalogSaveEl = document.querySelector<HTMLButtonElement>('#catalog-save');
 const catalogListEl = document.querySelector<HTMLUListElement>('#catalog-list');
+const catalogClearEl = document.querySelector<HTMLButtonElement>('#catalog-clear');
+const catalogTotalEl = document.querySelector<HTMLElement>('#catalog-total');
+const partsFilterEl = document.querySelector<HTMLInputElement>('#parts-filter');
+const btnSnapshotEl = document.querySelector<HTMLButtonElement>('#btn-snapshot');
+const btnResetCameraEl = document.querySelector<HTMLButtonElement>('#btn-reset-camera');
+const btnRotateEl = document.querySelector<HTMLButtonElement>('#btn-rotate');
+const btnLabelsEl = document.querySelector<HTMLButtonElement>('#btn-labels');
 
 if (
   !container ||
@@ -50,13 +59,21 @@ if (
   !lightingResetEl ||
   Object.values(lightingEls).some((el) => !el) ||
   !catalogSaveEl ||
-  !catalogListEl
+  !catalogListEl ||
+  !catalogClearEl ||
+  !catalogTotalEl ||
+  !partsFilterEl ||
+  !btnSnapshotEl ||
+  !btnResetCameraEl ||
+  !btnRotateEl ||
+  !btnLabelsEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
       '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version, ' +
       '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset), ' +
-      '#catalog-block (#catalog-save, #catalog-list)',
+      '#catalog-block (#catalog-save, #catalog-list, #catalog-clear, #catalog-total), ' +
+      '#parts-filter, #viewer-toolbar (#btn-snapshot, #btn-reset-camera, #btn-rotate, #btn-labels)',
   );
 }
 
@@ -75,6 +92,14 @@ const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputEleme
 const lightingReset = lightingResetEl;
 const catalogSave = catalogSaveEl;
 const catalogList = catalogListEl;
+const catalogClear = catalogClearEl;
+const catalogTotal = catalogTotalEl;
+const partsFilter = partsFilterEl;
+const btnSnapshot = btnSnapshotEl;
+const btnResetCamera = btnResetCameraEl;
+const btnRotate = btnRotateEl;
+const btnLabels = btnLabelsEl;
+const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -95,6 +120,11 @@ const viewer = new Viewer(container, {
       li.classList.toggle('active', li.dataset.partId === partId);
     }
     renderDetails(partId);
+    // share-хеш: #part=<id> в URL
+    const url = partId
+      ? `${window.location.pathname}${window.location.search}${partHash(partId)}`
+      : `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState(null, '', url);
   },
 });
 
@@ -108,6 +138,8 @@ setupUpload();
 setupExplode();
 setupLighting();
 setupCatalog();
+setupViewerToolbar();
+setupPartsFilter();
 void loadModel();
 
 function setupExplode(): void {
@@ -162,6 +194,39 @@ function setupLighting(): void {
   });
 }
 
+function setupViewerToolbar(): void {
+  btnSnapshot.addEventListener('click', () => {
+    const dataUrl = viewer.captureSnapshot();
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `drm3dscooter-${Date.now()}.png`;
+    a.click();
+  });
+  btnResetCamera.addEventListener('click', () => viewer.resetCamera());
+  btnRotate.addEventListener('click', () => {
+    const on = !viewer.isAutoRotate();
+    viewer.setAutoRotate(on);
+    btnRotate.classList.toggle('active', on);
+  });
+  btnLabels.addEventListener('click', () => {
+    const hidden = viewerContainer.classList.contains('hotspots-hidden');
+    viewer.setLabelsVisible(hidden);
+    btnLabels.classList.toggle('active', hidden);
+  });
+  btnLabels.classList.add('active');
+}
+
+function setupPartsFilter(): void {
+  partsFilter.addEventListener('input', () => {
+    const query = partsFilter.value.trim().toLowerCase();
+    for (const li of Array.from(listView.children) as HTMLElement[]) {
+      const text = (li.textContent ?? '').toLowerCase();
+      li.style.display = !query || text.includes(query) ? '' : 'none';
+    }
+  });
+}
+
 function setupCatalog(): void {
   catalogSave.addEventListener('click', () => {
     void saveCurrentToCatalog();
@@ -174,9 +239,63 @@ function setupCatalog(): void {
       void deleteModel(row.dataset.id).then(renderCatalog);
     } else if (target.closest('.catalog-open')) {
       void openFromCatalog(row.dataset.id);
+    } else if (target.closest('.catalog-download')) {
+      void downloadCatalogEntry(row.dataset.id);
+    } else if (target.closest('.catalog-edit')) {
+      startRename(row.dataset.id, row);
     }
   });
+  catalogClear.addEventListener('click', () => {
+    void clearCatalog().then(renderCatalog);
+  });
   void renderCatalog();
+}
+
+async function downloadCatalogEntry(id: string): Promise<void> {
+  const record = await getModel(id);
+  if (!record) return;
+  const url = URL.createObjectURL(record.blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = record.storedName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+let catalogEntriesCache: CatalogEntry[] = [];
+
+function startRename(id: string, row: HTMLElement): void {
+  const entry = catalogEntriesCache.find((e) => e.id === id);
+  const nameEl = row.querySelector<HTMLElement>('.catalog-name');
+  if (!entry || !nameEl) return;
+  const input = document.createElement('input');
+  input.className = 'catalog-rename';
+  input.dataset.testid = 'catalog-rename';
+  input.value = entry.name;
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  const commit = () => {
+    void (async () => {
+      const next = input.value.trim();
+      if (next && next !== entry.name) {
+        const record = await getModel(id);
+        if (record) {
+          record.name = next;
+          await saveModel(record);
+        }
+      }
+      await renderCatalog();
+    })();
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') input.blur();
+    if (event.key === 'Escape') {
+      input.value = entry.name;
+      input.blur();
+    }
+  });
+  input.addEventListener('blur', commit);
 }
 
 async function saveCurrentToCatalog(): Promise<void> {
@@ -206,6 +325,7 @@ async function saveCurrentToCatalog(): Promise<void> {
       size: blob.size,
       addedAt: Date.now(),
       thumb,
+      partsCount: viewer.getRegisteredPartIds().length,
       blob,
     });
     await renderCatalog();
@@ -229,6 +349,11 @@ async function renderCatalog(): Promise<void> {
   } catch {
     entries = [];
   }
+  catalogEntriesCache = entries;
+  const total = entries.reduce((sum, e) => sum + e.size, 0);
+  catalogTotal.textContent = entries.length
+    ? `${entries.length} ${pluralModels(entries.length)} · ${formatBytes(total)}`
+    : '';
   catalogList.textContent = '';
   if (entries.length === 0) {
     const li = document.createElement('li');
@@ -257,21 +382,41 @@ async function renderCatalog(): Promise<void> {
     name.textContent = entry.name;
     const size = document.createElement('span');
     size.className = 'catalog-size';
-    size.textContent = `${formatBytes(entry.size)}${entry.hasGlb ? ' · .glb' : ''}`;
+    size.textContent = `${formatBytes(entry.size)}${entry.hasGlb ? ' · .glb' : ''}${entry.partsCount ? ` · ${entry.partsCount} дет.` : ''}`;
     meta.append(name, size);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'catalog-open';
     open.dataset.testid = 'catalog-open';
     open.textContent = 'Открыть';
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.className = 'catalog-download';
+    download.dataset.testid = 'catalog-download';
+    download.title = 'Скачать файл';
+    download.textContent = '⬇';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'catalog-edit';
+    edit.dataset.testid = 'catalog-edit';
+    edit.title = 'Переименовать';
+    edit.textContent = '✎';
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'catalog-del';
     del.dataset.testid = 'catalog-delete';
     del.textContent = '✕';
-    li.append(meta, open, del);
+    li.append(meta, open, download, edit, del);
     catalogList.appendChild(li);
   }
+}
+
+function pluralModels(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'модель';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'модели';
+  return 'моделей';
 }
 
 function buildPartsList(): void {
@@ -319,6 +464,7 @@ async function handleModelUpload(file: File): Promise<void> {
     currentUploadedFile = file;
     catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
+    applyHashPart();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
     } else {
@@ -409,6 +555,12 @@ async function loadModel(): Promise<void> {
   attachHotspots();
   viewer.requestRender();
   resetExplode();
+  applyHashPart();
+}
+
+function applyHashPart(): void {
+  const partId = parsePartHash(window.location.hash);
+  if (partId) viewer.selectPart(partId, { focus: true });
 }
 
 /** Хотспоты: имя детали над каждой зарегистрированной частью. */

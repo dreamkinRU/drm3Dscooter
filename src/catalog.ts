@@ -15,6 +15,8 @@ export interface CatalogEntry {
   addedAt: number;
   /** dataURL превью 160px */
   thumb: string | null;
+  /** сколько деталей распозналось при сохранении */
+  partsCount: number;
 }
 
 export interface CatalogRecord extends CatalogEntry {
@@ -73,6 +75,7 @@ export async function listModels(): Promise<CatalogEntry[]> {
           size: record.size,
           addedAt: record.addedAt,
           thumb: record.thumb,
+          partsCount: record.partsCount ?? 0,
         };
         return entry;
       })
@@ -86,6 +89,15 @@ export async function getModel(id: string): Promise<CatalogRecord | null> {
   const db = await openDB();
   try {
     return (await reqToPromise(tx(db, 'readonly').get(id))) ?? null;
+  } finally {
+    db.close();
+  }
+}
+
+export async function clearCatalog(): Promise<void> {
+  const db = await openDB();
+  try {
+    await reqToPromise(tx(db, 'readwrite').clear());
   } finally {
     db.close();
   }

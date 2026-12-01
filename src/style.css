@@ -373,6 +373,107 @@ body {
   min-height: 0;
 }
 
+#viewer-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+
+#viewer-toolbar button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(13, 17, 24, 0.78);
+  backdrop-filter: blur(8px);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+#viewer-toolbar button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+#viewer-toolbar button.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#viewer-container.hotspots-hidden .hotspot {
+  visibility: hidden;
+}
+
+#parts-filter {
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-raise);
+  color: var(--text);
+  font-size: 13px;
+}
+
+#parts-filter::placeholder {
+  color: var(--text-dim);
+}
+
+#catalog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+#catalog-clear {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#catalog-clear:hover {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.catalog-edit,
+.catalog-download {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.catalog-edit:hover,
+.catalog-download:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.catalog-rename {
+  width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
 #viewer-container canvas {
   display: block;
   border-radius: 0;

@@ -56,10 +56,22 @@
             Сохранить текущую модель в каталог
           </button>
           <ul id="catalog-list" data-testid="catalog-list"></ul>
+          <div id="catalog-footer">
+            <span id="catalog-total" class="catalog-size" data-testid="catalog-total"></span>
+            <button id="catalog-clear" type="button" data-testid="catalog-clear">Очистить всё</button>
+          </div>
         </div>
+        <input id="parts-filter" data-testid="parts-filter" type="search" placeholder="Поиск детали…" />
         <ul id="parts-list" data-testid="parts-list"></ul>
       </aside>
-      <main id="viewer-container" data-testid="viewer"></main>
+      <main id="viewer-container" data-testid="viewer">
+        <div id="viewer-toolbar">
+          <button id="btn-snapshot" type="button" data-testid="btn-snapshot" title="Снимок PNG">📷 Снимок</button>
+          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" title="Сбросить камеру">🎯 Камера</button>
+          <button id="btn-rotate" type="button" data-testid="btn-rotate" title="Автовращение">🔄 Вращение</button>
+          <button id="btn-labels" type="button" data-testid="btn-labels" title="Подписи деталей">🏷 Подписи</button>
+        </div>
+      </main>
       <section id="part-details" data-testid="part-details">
         <p class="hint">Выберите деталь в списке или кликните по ней на модели</p>
       </section>
