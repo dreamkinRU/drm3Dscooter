@@ -8,24 +8,99 @@
   <body>
     <div id="app">
       <main id="viewer-container" data-testid="viewer">
-        <!-- тулбар и compare-bar собираются билдерами из src/ui в main.ts -->
-        <div id="viewer-toolbar"></div>
-        <div id="compare-bar" data-testid="compare-bar" hidden></div>
+        <div id="viewer-toolbar" role="toolbar" aria-label="Инструменты вьюера">
+          <button id="btn-lighting" type="button" data-testid="btn-lighting" data-icon="lighting" title="Освещение" aria-label="Освещение"></button>
+          <button id="btn-snapshot" type="button" data-testid="btn-snapshot" data-icon="snapshot" title="Снимок PNG (S)" aria-label="Снимок PNG (S)"></button>
+          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>
+          <button id="btn-rotate" type="button" data-testid="btn-rotate" data-icon="rotate" title="Автовращение" aria-label="Автовращение"></button>
+          <button id="btn-labels" type="button" data-testid="btn-labels" data-icon="labels" title="Названия деталей: скрыть / показать / редактировать положение (L)" aria-label="Названия деталей: скрыть, показать или редактировать (L)"></button>
+          <button id="btn-measure" type="button" data-testid="btn-measure" data-icon="measure" title="Рулетка: 2 клика по модели (M)" aria-label="Рулетка: 2 клика по модели (M)"></button>
+          <button id="btn-compare" type="button" data-testid="btn-compare" data-icon="compare" title="Сравнить две модели рядом (V)" aria-label="Сравнить две модели рядом (V)"></button>
+          <button id="btn-ar" type="button" data-testid="btn-ar" data-icon="ar" title="AR: модель в реальном масштабе через камеру телефона (WebXR)" aria-label="AR: модель в реальном масштабе через камеру телефона (WebXR)"></button>
+        </div>
+        <div id="compare-bar" data-testid="compare-bar" hidden>
+          <span class="hint">Модель B:</span>
+          <button id="compare-upload" type="button" data-testid="compare-upload" data-icon="upload" title="Загрузить вторую модель (.glb / .fbx / .obj / .zip)" aria-label="Загрузить вторую модель для сравнения"><span class="btn-label">Загрузить</span></button>
+          <span id="compare-name" data-testid="compare-name"></span>
+          <button id="compare-exit" type="button" data-testid="compare-exit" data-icon="close" title="Выйти из режима сравнения" aria-label="Выйти из режима сравнения"></button>
+          <input id="compare-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
+        </div>
         <p id="upload-status" class="hint" data-testid="upload-status"></p>
+        <div id="loading-overlay" data-testid="loading-overlay" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Загружаю модель…</span>
+        </div>
       </main>
-      <section id="part-details" data-testid="part-details">
-        <!-- аккордеон собирается билдерами из src/ui в main.ts -->
-        <div id="right-accordion"></div>
+      <section id="part-details" data-testid="part-details" aria-label="Панель деталей">
+        <div id="sheet-handle" data-testid="sheet-handle" aria-hidden="true"><span class="grip"></span></div>
+        <div id="right-accordion">
+          <details id="acc-explode" open>
+            <summary data-testid="acc-explode-summary">Взрыв-схема</summary>
+            <div id="explode-block">
+              <label class="hint" for="explode-range">Взрыв-схема <span id="explode-value" data-testid="explode-value">0%</span></label>
+              <input id="explode-range" data-testid="explode-range" type="range" min="0" max="100" value="0" />
+              <p class="hint" id="explode-hint" data-testid="explode-hint"></p>
+              <div class="explode-settings">
+                <label class="hint" for="explode-mode">Направление разнесения (общее)</label>
+                <select id="explode-mode" data-testid="explode-mode">
+                  <option value="radial">От центра модели</option>
+                  <option value="proportional">По расстоянию от центра</option>
+                  <option value="vertical">Вертикально (вверх/вниз)</option>
+                </select>
+                <label class="hint" for="explode-strength">Сила (общая) <span id="explode-strength-value" data-testid="explode-strength-value">100%</span></label>
+                <input id="explode-strength" data-testid="explode-strength" type="range" min="25" max="200" value="100" />
+                <label class="hint" for="explode-yaw">Угол отклонения <span id="explode-yaw-value" data-testid="explode-yaw-value">0°</span></label>
+                <input id="explode-yaw" data-testid="explode-yaw" type="range" min="-90" max="90" value="0" />
+                <label class="hint" for="explode-spin">Поворот деталей <span id="explode-spin-value" data-testid="explode-spin-value">0°</span></label>
+                <input id="explode-spin" data-testid="explode-spin" type="range" min="0" max="120" value="0" />
+                <label class="hint" for="explode-duration">Скорость анимации <span id="explode-duration-value" data-testid="explode-duration-value">600 мс</span></label>
+                <input id="explode-duration" data-testid="explode-duration" type="range" min="100" max="2000" step="50" value="600" />
+              </div>
+              <p class="hint">Сила показа каждой детали:</p>
+              <div id="explode-parts" data-testid="explode-parts"></div>
+              <button id="explode-export" type="button" data-testid="explode-export">Экспорт взрыва (.glb)</button>
+            </div>
+          </details>
+          <details id="acc-parts">
+            <summary data-testid="acc-parts-summary">Редактор деталей</summary>
+            <button id="mapping-open" type="button" data-testid="mapping-open">Сопоставить меши вручную</button>
+            <div id="mapping-block" hidden>
+              <p class="hint">Детали не распознаны — сопоставьте меши вручную (сохраняется):</p>
+              <div id="mapping-list"></div>
+              <button id="mapping-apply" type="button" data-testid="mapping-apply">Применить</button>
+            </div>
+          </details>
+          <details id="acc-clip" open>
+            <summary data-testid="acc-clip-summary">Сечение</summary>
+            <div id="clip-block">
+              <label class="hint" for="clip-range">Общее сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
+              <input id="clip-range" data-testid="clip-range" type="range" min="0" max="100" value="0" />
+              <label class="hint clip-lock-row" for="clip-lock">
+                <input id="clip-lock" data-testid="clip-lock" type="checkbox" />
+                🔒 замок: общий срез заблокирован
+              </label>
+              <p class="hint">Срез по каждой детали:</p>
+              <div id="clip-parts" data-testid="clip-parts"></div>
+            </div>
+          </details>
+        </div>
         <div id="part-groups" data-testid="part-groups"></div>
         <div id="part-details-body"></div>
       </section>
+      <button id="sheet-toggle" type="button" data-testid="sheet-toggle" data-icon="chevron-up" aria-label="Панель деталей" aria-expanded="false" title="Панель деталей"></button>
     </div>
-    <!-- футер собирается билдерами из src/ui в main.ts -->
-    <footer id="app-footer" data-testid="app-footer"></footer>
-    <dialog id="catalog-modal" data-testid="catalog-modal">
+    <footer id="app-footer" data-testid="app-footer">
+      <span class="footer-logo">drm3Dscooter</span>
+      <span id="app-version" class="version" data-testid="app-version"></span>
+      <button id="btn-help" type="button" data-testid="btn-help" data-icon="help" title="Как пользоваться (?)" aria-label="Как пользоваться (?)"></button>
+      <button id="btn-catalog" type="button" data-testid="btn-catalog" data-icon="catalog" title="Каталог самокатов — сохранённые в браузере модели" aria-label="Каталог самокатов"><span class="btn-label">Каталог самокатов</span></button>
+      <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" data-icon="upload" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)" aria-label="Загрузить свою модель (.glb / .fbx / .obj / .zip)"></button>
+      <input id="model-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
+    </footer>
+    <dialog id="catalog-modal" data-testid="catalog-modal" aria-label="Каталог самокатов">
       <div class="modal-head">
         <p class="hint">Каталог самокатов (хранится локально в этом браузере)</p>
-        <button id="catalog-close" type="button" data-testid="catalog-close" title="Закрыть">✕</button>
+        <button id="catalog-close" type="button" data-testid="catalog-close" data-icon="close" title="Закрыть" aria-label="Закрыть каталог"></button>
       </div>
       <div id="catalog-block">
         <button id="catalog-save" type="button" data-testid="catalog-save" disabled>
@@ -38,10 +113,10 @@
         </div>
       </div>
     </dialog>
-    <dialog id="lighting-modal" data-testid="lighting-modal">
+    <dialog id="lighting-modal" data-testid="lighting-modal" aria-label="Освещение">
       <div class="modal-head">
         <p class="hint">Освещение</p>
-        <button id="lighting-close" type="button" data-testid="lighting-close" title="Закрыть">✕</button>
+        <button id="lighting-close" type="button" data-testid="lighting-close" data-icon="close" title="Закрыть" aria-label="Закрыть настройки освещения"></button>
       </div>
       <div id="lighting-block">
         <div class="lighting-row">
@@ -67,6 +142,33 @@
         <button id="lighting-reset" type="button" data-testid="lighting-reset">Сбросить свет</button>
       </div>
     </dialog>
+    <dialog id="help-modal" class="help-modal" data-testid="help-modal" aria-labelledby="help-modal-title">
+      <div class="modal-head">
+        <p class="hint" id="help-modal-title">Как пользоваться</p>
+        <button id="help-close" type="button" data-testid="help-close" data-icon="close" title="Закрыть (Esc)" aria-label="Закрыть справку"></button>
+      </div>
+      <div class="help-body">
+        <ul>
+          <li>Вращайте модель зажатой кнопкой мыши, колесо — масштаб, правая кнопка — сдвиг.</li>
+          <li>Клик по детали в 3D или по кнопке справа открывает карточку детали.</li>
+          <li>Загрузите свою модель (.glb / .fbx / .obj / .zip) кнопкой ⬆ внизу.</li>
+          <li>«Взрыв-схема» и «Сечение» настраиваются в правой панели.</li>
+          <li>Сравните две модели рядом или откройте модель в AR на телефоне.</li>
+        </ul>
+        <p class="hint">Горячие клавиши</p>
+        <ul class="hotkeys">
+          <li><kbd>E</kbd> — взрыв-схема вкл/выкл</li>
+          <li><kbd>C</kbd> — сечение вкл/выкл</li>
+          <li><kbd>L</kbd> — названия: показать / редактор / скрыть</li>
+          <li><kbd>R</kbd> — сброс камеры</li>
+          <li><kbd>S</kbd> — снимок PNG</li>
+          <li><kbd>V</kbd> — сравнение двух моделей</li>
+          <li><kbd>M</kbd>, <kbd>Esc</kbd> — рулетка вкл/выкл</li>
+          <li><kbd>?</kbd> — эта справка</li>
+        </ul>
+      </div>
+    </dialog>
+    <div id="toast-root" data-testid="toast-root" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

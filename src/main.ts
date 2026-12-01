@@ -1,7 +1,4 @@
-import './ui/tokens.css';
 import './style.css';
-import { button, section, sliderRow } from './ui/components';
-import { icon } from './ui/icons';
 import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
 import {
   catalogId,
@@ -17,274 +14,14 @@ import {
 import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
-import { loadModelState, saveModelState, type ModelState, type PartNote } from './state';
-import { suggestPartId } from './mapping-suggest';
-import { type ExplodeMode, type ExplodeSettings } from './exploded-view';
-
-// Тулбар, compare-bar, аккордеон и футер собираются билдерами из src/ui (id/data-testid сохранены).
-function buildToolbar(): void {
-  const toolbar = document.querySelector<HTMLElement>('#viewer-toolbar');
-  if (!toolbar) return;
-  toolbar.textContent = '';
-  toolbar.append(
-    button({ id: 'btn-lighting', testid: 'btn-lighting', icon: 'light', title: 'Освещение' }),
-    button({ id: 'btn-snapshot', testid: 'btn-snapshot', icon: 'snapshot', label: 'Снимок', title: 'Снимок PNG (S)' }),
-    button({
-      id: 'btn-reset-camera',
-      testid: 'btn-reset-camera',
-      icon: 'target',
-      label: 'Камера',
-      title: 'Сбросить камеру (R)',
-    }),
-    button({ id: 'btn-rotate', testid: 'btn-rotate', icon: 'rotate', label: 'Вращение', title: 'Автовращение' }),
-    button({
-      id: 'btn-labels',
-      testid: 'btn-labels',
-      icon: 'labels',
-      label: 'Названия',
-      title: 'Названия деталей: скрыть / показать / редактировать положение (L)',
-    }),
-    button({
-      id: 'btn-measure',
-      testid: 'btn-measure',
-      icon: 'ruler',
-      label: 'Рулетка',
-      title: 'Рулетка: 2 клика по модели (M)',
-    }),
-    button({
-      id: 'btn-compare',
-      testid: 'btn-compare',
-      icon: 'compare',
-      label: 'Сравнить',
-      title: 'Сравнить две модели рядом (V)',
-    }),
-    button({
-      id: 'btn-ar',
-      testid: 'btn-ar',
-      icon: 'phone',
-      label: 'AR',
-      title: 'AR: модель в реальном масштабе через камеру телефона (WebXR)',
-    }),
-  );
-}
-
-function buildCompareBar(): void {
-  const bar = document.querySelector<HTMLElement>('#compare-bar');
-  if (!bar) return;
-  bar.textContent = '';
-  const hint = document.createElement('span');
-  hint.className = 'hint';
-  hint.textContent = 'Модель B:';
-  const upload = button({
-    id: 'compare-upload',
-    testid: 'compare-upload',
-    icon: 'upload',
-    label: 'Загрузить',
-    title: 'Загрузить вторую модель (.glb / .fbx / .obj / .zip)',
-  });
-  const name = document.createElement('span');
-  name.id = 'compare-name';
-  name.dataset.testid = 'compare-name';
-  const exit = button({
-    id: 'compare-exit',
-    testid: 'compare-exit',
-    icon: 'close',
-    title: 'Выйти из режима сравнения',
-  });
-  const fileInput = document.createElement('input');
-  fileInput.id = 'compare-file-input';
-  fileInput.type = 'file';
-  fileInput.accept = '.glb,.gltf,.fbx,.obj,.zip';
-  fileInput.hidden = true;
-  bar.append(hint, upload, name, exit, fileInput);
-}
-
-function buildAccordion(): void {
-  const acc = document.querySelector<HTMLElement>('#right-accordion');
-  if (!acc) return;
-  acc.textContent = '';
-
-  const explodeSec = section({ id: 'acc-explode', title: 'Взрыв-схема', open: true });
-  const explodeBlock = document.createElement('div');
-  explodeBlock.id = 'explode-block';
-  const explodeSlider = sliderRow({
-    label: 'Взрыв-схема',
-    value: '0%',
-    min: 0,
-    max: 100,
-    testid: 'explode-range',
-    valueTestid: 'explode-value',
-    valueId: 'explode-value',
-    inputValue: 0,
-  });
-  explodeBlock.append(explodeSlider.label, explodeSlider.input);
-  const explodeHint = document.createElement('p');
-  explodeHint.className = 'hint';
-  explodeHint.id = 'explode-hint';
-  explodeHint.dataset.testid = 'explode-hint';
-  explodeBlock.appendChild(explodeHint);
-  const settings = document.createElement('div');
-  settings.className = 'explode-settings';
-  const modeLabel = document.createElement('label');
-  modeLabel.className = 'hint';
-  modeLabel.htmlFor = 'explode-mode';
-  modeLabel.textContent = 'Направление разделения (общее)';
-  const modeSelect = document.createElement('select');
-  modeSelect.id = 'explode-mode';
-  modeSelect.dataset.testid = 'explode-mode';
-  for (const [value, text] of [
-    ['radial', 'От центра модели'],
-    ['proportional', 'По расстоянию от центра'],
-    ['vertical', 'Вертикально (вверх/вниз)'],
-  ]) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = text;
-    modeSelect.appendChild(opt);
-  }
-  settings.append(modeLabel, modeSelect);
-  const strength = sliderRow({
-    label: 'Сила (общая)',
-    value: '100%',
-    min: 25,
-    max: 200,
-    testid: 'explode-strength',
-    valueTestid: 'explode-strength-value',
-    inputValue: 100,
-  });
-  const yaw = sliderRow({
-    label: 'Угол отклонения',
-    value: '0°',
-    min: -90,
-    max: 90,
-    testid: 'explode-yaw',
-    valueTestid: 'explode-yaw-value',
-    inputValue: 0,
-  });
-  const spin = sliderRow({
-    label: 'Поворот деталей',
-    value: '0°',
-    min: 0,
-    max: 120,
-    testid: 'explode-spin',
-    valueTestid: 'explode-spin-value',
-    inputValue: 0,
-  });
-  const duration = sliderRow({
-    label: 'Скорость анимации',
-    value: '600 мс',
-    min: 100,
-    max: 2000,
-    step: 50,
-    testid: 'explode-duration',
-    valueTestid: 'explode-duration-value',
-    inputValue: 600,
-  });
-  settings.append(strength.label, strength.input, yaw.label, yaw.input, spin.label, spin.input, duration.label, duration.input);
-  explodeBlock.appendChild(settings);
-  const partsHint = document.createElement('p');
-  partsHint.className = 'hint';
-  partsHint.textContent = 'Сила показа деталей:';
-  const explodeParts = document.createElement('div');
-  explodeParts.id = 'explode-parts';
-  explodeParts.dataset.testid = 'explode-parts';
-  const explodeExport = button({
-    id: 'explode-export',
-    testid: 'explode-export',
-    label: 'Экспорт взрыва (.glb)',
-  });
-  explodeBlock.append(partsHint, explodeParts, explodeExport);
-  explodeSec.details.appendChild(explodeBlock);
-
-  const partsSec = section({ id: 'acc-parts', title: 'Редактор деталей' });
-  const mappingOpen = button({
-    id: 'mapping-open',
-    testid: 'mapping-open',
-    label: 'Сопоставить меши вручную',
-  });
-  const mappingBlock = document.createElement('div');
-  mappingBlock.id = 'mapping-block';
-  mappingBlock.hidden = true;
-  const mappingHint = document.createElement('p');
-  mappingHint.className = 'hint';
-  mappingHint.textContent = 'Детали не распознаны — сопоставьте меши вручную (сохраняется):';
-  const mappingList = document.createElement('div');
-  mappingList.id = 'mapping-list';
-  const mappingApply = button({ id: 'mapping-apply', testid: 'mapping-apply', label: 'Применить' });
-  mappingBlock.append(mappingHint, mappingList, mappingApply);
-  partsSec.details.append(mappingOpen, mappingBlock);
-
-  const clipSec = section({ id: 'acc-clip', title: 'Сечение', open: true });
-  const clipBlock = document.createElement('div');
-  clipBlock.id = 'clip-block';
-  const clipSlider = sliderRow({
-    label: 'Общее сечение сверху',
-    value: '0%',
-    min: 0,
-    max: 100,
-    testid: 'clip-range',
-    valueTestid: 'clip-value',
-    valueId: 'clip-value',
-    inputValue: 0,
-  });
-  clipBlock.append(clipSlider.label, clipSlider.input);
-  const lockRow = document.createElement('label');
-  lockRow.className = 'hint clip-lock-row';
-  lockRow.htmlFor = 'clip-lock';
-  const clipLock = document.createElement('input');
-  clipLock.id = 'clip-lock';
-  clipLock.dataset.testid = 'clip-lock';
-  clipLock.type = 'checkbox';
-  lockRow.append(clipLock, icon('lock'), document.createTextNode(' замок: общий срез заблокирован'));
-  const clipHint = document.createElement('p');
-  clipHint.className = 'hint';
-  clipHint.textContent = 'Срез по показанной детали:';
-  const clipParts = document.createElement('div');
-  clipParts.id = 'clip-parts';
-  clipParts.dataset.testid = 'clip-parts';
-  clipBlock.append(lockRow, clipHint, clipParts);
-  clipSec.details.appendChild(clipBlock);
-
-  acc.append(explodeSec.details, partsSec.details, clipSec.details);
-}
-
-function buildFooter(): void {
-  const footer = document.querySelector<HTMLElement>('#app-footer');
-  if (!footer) return;
-  footer.textContent = '';
-  const logo = document.createElement('span');
-  logo.className = 'footer-logo';
-  logo.textContent = 'drm3Dscooter';
-  const version = document.createElement('span');
-  version.id = 'app-version';
-  version.className = 'version';
-  version.dataset.testid = 'app-version';
-  const catalogBtn = button({
-    id: 'btn-catalog',
-    testid: 'btn-catalog',
-    icon: 'catalog',
-    label: 'Каталог самокатов',
-    title: 'Каталог самокатов — сохранённые в этом браузере модели',
-  });
-  const uploadBtn = button({
-    id: 'upload-model',
-    testid: 'upload-model',
-    icon: 'upload',
-    className: 'icon-btn',
-    title: 'Загрузить свою модель (.glb / .fbx / .obj / .zip)',
-  });
-  const fileInput = document.createElement('input');
-  fileInput.id = 'model-file-input';
-  fileInput.type = 'file';
-  fileInput.accept = '.glb,.gltf,.fbx,.obj,.zip';
-  fileInput.hidden = true;
-  footer.append(logo, version, catalogBtn, uploadBtn, fileInput);
-}
-
-buildToolbar();
-buildCompareBar();
-buildAccordion();
-buildFooter();
+import {
+  type ExplodeMode,
+  type ExplodeSettings,
+} from './exploded-view';
+import { icons, injectIcons } from './ui/icons';
+import { showToast } from './ui/toast';
+import { initHelp } from './ui/help';
+import { initBottomSheet } from './ui/bottom-sheet';
 
 const container = document.querySelector<HTMLElement>('#viewer-container');
 const detailsEl = document.querySelector<HTMLElement>('#part-details-body');
@@ -346,6 +83,13 @@ const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open')
 const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
 const clipPartsEl = document.querySelector<HTMLElement>('#clip-parts');
 const clipLockEl = document.querySelector<HTMLInputElement>('#clip-lock');
+const partDetailsEl = document.querySelector<HTMLElement>('#part-details');
+const btnHelpEl = document.querySelector<HTMLButtonElement>('#btn-help');
+const helpModalEl = document.querySelector<HTMLDialogElement>('#help-modal');
+const helpCloseEl = document.querySelector<HTMLButtonElement>('#help-close');
+const sheetToggleEl = document.querySelector<HTMLButtonElement>('#sheet-toggle');
+const sheetHandleEl = document.querySelector<HTMLElement>('#sheet-handle');
+const loadingOverlayEl = document.querySelector<HTMLElement>('#loading-overlay');
 
 if (
   !container ||
@@ -402,7 +146,14 @@ if (
   !mappingOpenEl ||
   !explodePartsEl ||
   !clipPartsEl ||
-  !clipLockEl
+  !clipLockEl ||
+  !partDetailsEl ||
+  !btnHelpEl ||
+  !helpModalEl ||
+  !helpCloseEl ||
+  !sheetToggleEl ||
+  !sheetHandleEl ||
+  !loadingOverlayEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #part-details, ' +
@@ -467,6 +218,15 @@ const mappingOpen = mappingOpenEl;
 const explodeParts = explodePartsEl;
 const clipParts = clipPartsEl;
 const clipLock = clipLockEl;
+const partDetails = partDetailsEl;
+const btnHelp = btnHelpEl;
+const helpModal = helpModalEl;
+const helpClose = helpCloseEl;
+const sheetToggle = sheetToggleEl;
+const sheetHandle = sheetHandleEl;
+const loadingOverlay = loadingOverlayEl;
+
+injectIcons();
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -481,21 +241,58 @@ window.addEventListener('unhandledrejection', (event) => {
   setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${reason?.message ?? String(reason)}`, 'error');
 });
 
-// ключи хранилищ и функции состояния — в src/state.ts
+import { loadModelState, saveModelState, type ModelState } from './state';
+
+const MAPPING_STORAGE_KEY = 'drm3dscooter.mapping';
+const EXPLODE_PARTS_STORAGE_KEY = 'drm3dscooter.explodeParts';
+const CLIP_PARTS_STORAGE_KEY = 'drm3dscooter.clipParts';
+
+/** localStorage-хранилище вида { [имя файла модели]: value } — для маппинга/взрыва/сечения по деталям. */
+function loadModelMap<T>(key: string): Record<string, T> {
+  const state = loadModelState(modelKey());
+  const perModel: Record<string, unknown> = {
+    [MAPPING_STORAGE_KEY]: state.mapping,
+    [EXPLODE_PARTS_STORAGE_KEY]: state.explode.parts,
+    [CLIP_PARTS_STORAGE_KEY]: state.clip.parts,
+  };
+  const value = perModel[key];
+  return (value === undefined ? {} : { [modelKey()]: value }) as Record<string, T>;
+}
+
+function saveModelMap<T>(key: string, value: T): void {
+  if (key === MAPPING_STORAGE_KEY) {
+    saveModelState(modelKey(), { mapping: value as Record<number, string> });
+  } else if (key === EXPLODE_PARTS_STORAGE_KEY) {
+    saveModelState(modelKey(), { explode: { parts: value as Record<string, Partial<ExplodeSettings>> } });
+  } else if (key === CLIP_PARTS_STORAGE_KEY) {
+    saveModelState(modelKey(), { clip: { parts: value as Record<string, number> } });
+  }
+}
+
+function loadAllAnchors(): Record<string, Record<string, [number, number, number]>> {
+  return { [modelKey()]: loadModelState(modelKey()).anchors };
+}
+
+function saveAnchorsForCurrentModel(anchors: Record<string, [number, number, number]>): void {
+  saveModelState(modelKey(), { anchors });
+}
 
 /** Применяет сохранённые ручные привязки меток для текущей модели. */
 function applySavedAnchors(): void {
-  viewer.setAnchorOverrides(loadModelState(modelKey()).anchors);
+  viewer.setAnchorOverrides(loadAllAnchors()[modelKey()] ?? {});
 }
 
 /** Применяет сохранённые для текущей модели ручные настройки: маппинг, взрыв и сечение по деталям, привязки названий. */
 function applySavedModelSettings(): void {
-  const state = loadModelState(modelKey());
-  if (Object.keys(state.mapping).length > 0) {
-    viewer.applyPartMapping(demoCatalog, state.mapping);
+  const key = modelKey();
+  const savedMapping = loadModelMap<Record<number, string>>(MAPPING_STORAGE_KEY)[key];
+  if (savedMapping && Object.keys(savedMapping).length > 0) {
+    viewer.applyPartMapping(demoCatalog, savedMapping);
   }
-  viewer.setPartExplodeOverrides(state.explode.parts);
-  viewer.setPartClipOverrides(state.clip.parts);
+  viewer.setPartExplodeOverrides(
+    loadModelMap<Record<string, { strength?: number }>>(EXPLODE_PARTS_STORAGE_KEY)[key] ?? {},
+  );
+  viewer.setPartClipOverrides(loadModelMap<Record<string, number>>(CLIP_PARTS_STORAGE_KEY)[key] ?? {});
   applySavedAnchors();
   renderPartSettingsLists();
 }
@@ -535,7 +332,7 @@ function renderPartSettingsLists(): void {
     rangeE.addEventListener('input', () => {
       valE.textContent = `${rangeE.value}%`;
       viewer.setPartExplodeOverride(partId, { strength: Number(rangeE.value) / 100 });
-      saveModelState(modelKey(), { explode: { parts: viewer.getPartExplodeOverrides() } });
+      saveModelMap(EXPLODE_PARTS_STORAGE_KEY, viewer.getPartExplodeOverrides());
     });
     rowE.append(nameE, rangeE, valE);
     explodeParts.appendChild(rowE);
@@ -557,7 +354,7 @@ function renderPartSettingsLists(): void {
     rangeC.addEventListener('input', () => {
       valC.textContent = `${rangeC.value}%`;
       viewer.setPartClipOverride(partId, Number(rangeC.value) / 100);
-      saveModelState(modelKey(), { clip: { parts: viewer.getPartClipOverrides() } });
+      saveModelMap(CLIP_PARTS_STORAGE_KEY, viewer.getPartClipOverrides());
     });
     rowC.append(nameC, rangeC, valC);
     clipParts.appendChild(rowC);
@@ -565,7 +362,7 @@ function renderPartSettingsLists(): void {
 }
 
 const viewer = new Viewer(container, {
-  onAnchorsChange: (anchors) => saveModelState(modelKey(), { anchors }),
+  onAnchorsChange: (anchors) => saveAnchorsForCurrentModel(anchors),
   onArStateChange: (active) => btnAr.classList.toggle('active', active),
   onPartSelect: (partId) => {
     for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
@@ -597,9 +394,26 @@ function applyLabelsMode(mode: LabelsMode): void {
 }
 
 
-/** Ключ per-model настроек в localStorage (у дефолтной модели — DEFAULT_MODEL_KEY). */
+
+interface PartNote {
+  text: string;
+  url: string;
+}
+
+/** Ключ заметок привязан к имени файла модели (у дефолтной — 'scooter.glb'). */
 function modelKey(): string {
   return currentUploadedFile?.name ?? 'scooter.glb';
+}
+
+function loadNotes(): Record<string, PartNote> {
+  return loadModelState(modelKey()).notes;
+}
+
+function saveNote(partId: string, note: PartNote): void {
+  const notes = loadNotes();
+  if (note.text || note.url) notes[partId] = note;
+  else delete notes[partId];
+  saveModelState(modelKey(), { notes });
 }
 
 function loadExplodeSettings(): ExplodeSettings {
@@ -610,20 +424,8 @@ function saveExplodeSettings(settings: ExplodeSettings): void {
   saveModelState(modelKey(), { explode: { global: settings } });
 }
 
-function loadNotes(): Record<string, PartNote> {
-  return loadModelState(modelKey()).notes;
-}
-
-function saveNoteFor(partId: string, note: PartNote): void {
-  const notes = loadNotes();
-  if (note.text || note.url) notes[partId] = note;
-  else delete notes[partId];
-  saveModelState(modelKey(), { notes });
-}
-
-// Module-level state объявлено ДО setup*-вызовов: modelKey() и load*Settings() читают эти переменные синхронно.
+// объявлено ДО setup*-вызовов: modelKey() читает currentUploadedFile синхронно.
 let currentUploadedFile: File | null = null;
-let catalogEntriesCache: CatalogEntry[] = [];
 
 setupUpload();
 setupExplode();
@@ -635,6 +437,9 @@ setupHotkeys();
 setupCompare();
 setupAr();
 setupMappingOpen();
+initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
+initBottomSheet(partDetails, sheetToggle, sheetHandle);
+renderDetails(null);
 void loadModel();
 
 function setupExplode(): void {
@@ -748,8 +553,16 @@ function resetClipping(): void {
   viewer.setClipping(0);
 }
 
+function loadLighting(): LightingSettings {
+  return loadModelState(modelKey()).lighting;
+}
+
+function saveLighting(settings: LightingSettings): void {
+  saveModelState(modelKey(), { lighting: settings });
+}
+
 function setupLighting(): void {
-  const initial = loadModelState(modelKey()).lighting;
+  const initial = loadLighting();
   for (const [name, input] of Object.entries(lightInputs) as [keyof LightingSettings, HTMLInputElement][]) {
     input.value = String(Math.round(initial[name] * 100));
   }
@@ -758,7 +571,7 @@ function setupLighting(): void {
     input.addEventListener('input', () => {
       const next: LightingSettings = { ...viewer.getLighting(), [name]: Number(input.value) / 100 };
       viewer.setLighting(next);
-      saveModelState(modelKey(), { lighting: next });
+      saveLighting(next);
     });
   }
   lightingReset.addEventListener('click', () => {
@@ -767,7 +580,7 @@ function setupLighting(): void {
       input.value = String(Math.round(defaults[name] * 100));
     }
     viewer.setLighting(defaults);
-    saveModelState(modelKey(), { lighting: defaults });
+    saveLighting(defaults);
   });
 }
 
@@ -997,6 +810,7 @@ async function downloadCatalogEntry(id: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+let catalogEntriesCache: CatalogEntry[] = [];
 
 function startRename(id: string, row: HTMLElement): void {
   const entry = catalogEntriesCache.find((e) => e.id === id);
@@ -1143,18 +957,22 @@ async function renderCatalog(): Promise<void> {
     download.className = 'catalog-download';
     download.dataset.testid = 'catalog-download';
     download.title = 'Скачать файл';
-    download.appendChild(icon('download'));
+    download.setAttribute('aria-label', 'Скачать файл');
+    download.appendChild(iconSpan('download'));
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'catalog-edit';
     edit.dataset.testid = 'catalog-edit';
     edit.title = 'Переименовать';
-    edit.appendChild(icon('edit'));
+    edit.setAttribute('aria-label', 'Переименовать');
+    edit.appendChild(iconSpan('edit'));
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'catalog-del';
     del.dataset.testid = 'catalog-delete';
-    del.appendChild(icon('close'));
+    del.title = 'Удалить';
+    del.setAttribute('aria-label', 'Удалить модель');
+    del.appendChild(iconSpan('delete'));
     const actions = document.createElement('div');
     actions.className = 'catalog-actions';
     actions.append(open, download, edit, del);
@@ -1187,6 +1005,7 @@ async function handleModelUpload(file: File): Promise<void> {
   resetExplode();
   resetClipping();
   catalogSave.disabled = true;
+  setLoading(true);
   setUploadStatus(`Загружаю «${file.name}»…`, 'info');
   try {
     // таймаут: если парсинг завис (большой OBJ/FBX), показываем ошибку вместо "пустоты"
@@ -1221,6 +1040,8 @@ async function handleModelUpload(file: File): Promise<void> {
     console.error('Не удалось загрузить модель:', error);
     const detail = error instanceof Error && error.message ? `: ${error.message}` : '';
     setUploadStatus(`Не удалось загрузить файл${detail || ': ожидается .glb, .gltf, .fbx, .obj или .zip'}`, 'error');
+  } finally {
+    setLoading(false);
   }
 }
 
@@ -1229,6 +1050,12 @@ type StatusKind = 'info' | 'ok' | 'warning' | 'error';
 function setUploadStatus(message: string, kind: StatusKind = 'info'): void {
   uploadStatus.textContent = message;
   uploadStatus.dataset.kind = kind;
+  // успех — короткий toast, ошибка — toast + inline-статус (сам inline уже выше)
+  if (kind === 'ok' || kind === 'error') showToast(message, kind);
+}
+
+function setLoading(on: boolean): void {
+  loadingOverlay.hidden = !on;
 }
 
 /** Панель ручного сопоставления мешей модели деталям каталога (когда авто-распознавание не сработало). */
@@ -1253,8 +1080,6 @@ function showMappingPanel(): void {
       option.textContent = part.name;
       select.appendChild(option);
     }
-    const suggested = suggestPartId(demoCatalog, mesh.name);
-    if (suggested) select.value = suggested;
     row.append(label, select);
     mappingList.appendChild(row);
     selects.push(select);
@@ -1265,7 +1090,7 @@ function showMappingPanel(): void {
       if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
     }
     viewer.applyPartMapping(demoCatalog, mapping);
-    saveModelState(modelKey(), { mapping });
+    saveModelMap(MAPPING_STORAGE_KEY, mapping);
     attachHotspots();
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
@@ -1288,6 +1113,7 @@ function hideMappingPanel(): void {
 
 async function loadModel(): Promise<void> {
   const modelUrl = 'models/scooter.glb';
+  setLoading(true);
   try {
     const probe = await fetch(modelUrl, { method: 'HEAD' });
     if (probe.ok) {
@@ -1310,6 +1136,7 @@ async function loadModel(): Promise<void> {
   renderPartGroups();
   renderPartSettingsLists();
   applyHashPart();
+  setLoading(false);
 }
 
 function applyHashPart(): void {
@@ -1332,13 +1159,52 @@ function showPlaceholder(): void {
   viewer.registerParts(demoCatalog, placeholder);
 }
 
+function iconSpan(name: string): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'btn-icon';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = icons[name] ?? '';
+  return span;
+}
+
+/** Empty state: деталь не выбрана / детали модели не распознаны — CTA «Загрузить модель» и «Открыть редактор деталей». */
+function renderEmptyState(): void {
+  const wrap = document.createElement('div');
+  wrap.className = 'empty-state';
+  wrap.dataset.testid = 'empty-state';
+  wrap.appendChild(iconSpan('box'));
+  const title = document.createElement('p');
+  title.className = 'empty-title';
+  title.textContent = 'Деталь не выбрана';
+  const text = document.createElement('p');
+  text.className = 'hint';
+  text.textContent = 'Кликните по детали на модели или в списке справа — либо загрузите свою модель.';
+  const actions = document.createElement('div');
+  actions.className = 'empty-state-actions';
+  const uploadCta = document.createElement('button');
+  uploadCta.type = 'button';
+  uploadCta.className = 'btn-primary';
+  uploadCta.dataset.testid = 'empty-upload';
+  uploadCta.append(iconSpan('upload'), document.createTextNode('Загрузить модель'));
+  uploadCta.addEventListener('click', () => uploadButton.click());
+  const editorCta = document.createElement('button');
+  editorCta.type = 'button';
+  editorCta.className = 'btn-secondary';
+  editorCta.dataset.testid = 'empty-open-editor';
+  editorCta.append(iconSpan('edit'), document.createTextNode('Открыть редактор деталей'));
+  editorCta.addEventListener('click', () => {
+    accParts.open = true;
+    mappingOpen.click();
+  });
+  actions.append(uploadCta, editorCta);
+  wrap.append(title, text, actions);
+  detailsView.appendChild(wrap);
+}
+
 function renderDetails(partId: string | null): void {
   detailsView.textContent = '';
   if (!partId) {
-    const hint = document.createElement('p');
-    hint.className = 'hint';
-    hint.textContent = 'Выберите деталь в списке или кликните по ней на модели';
-    detailsView.appendChild(hint);
+    renderEmptyState();
     return;
   }
 
@@ -1409,7 +1275,7 @@ function renderDetails(partId: string | null): void {
   noteSave.dataset.testid = 'note-save';
   noteSave.textContent = 'Сохранить заметку';
   noteSave.addEventListener('click', () => {
-    saveNoteFor(partId, { text: noteText.value.trim(), url: noteUrl.value.trim() });
+    saveNote(partId, { text: noteText.value.trim(), url: noteUrl.value.trim() });
     renderDetails(partId);
   });
   detailsView.append(noteText, noteUrl, noteSave);
