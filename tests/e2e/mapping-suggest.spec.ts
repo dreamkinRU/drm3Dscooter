@@ -174,3 +174,32 @@ test('после reload сохранённый mapping применяется а
   await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 3');
   await expect(page.locator('.hotspot')).toHaveCount(3);
 });
+
+test('клик по мешу в 3D подсвечивает строку в редакторе деталей (click-to-identify)', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'generic-mesh.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGenericMeshGlb(),
+  });
+  await expect(page.locator('#mapping-block')).toBeVisible();
+
+  // клик по центру канваса — попадаем в меш (mesh_big в центре модели)
+  const box = await page.getByTestId('viewer').boundingBox();
+  expect(box).not.toBeNull();
+  const b = box as { x: number; y: number; width: number; height: number };
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(1);
+  const pickedIndex = await page.evaluate(
+    () => document.querySelector('#mapping-list .mapping-row.picked select')?.getAttribute('data-mesh-index') ?? null,
+  );
+  expect(pickedIndex).toBe('3');
+
+  // после apply/закрытия панели подсветка снимается
+  await page.getByTestId('mapping-accept-auto').click();
+  await page.getByTestId('mapping-apply').click();
+  await expect(page.locator('#mapping-block')).toBeHidden();
+  await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(0);
+});

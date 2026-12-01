@@ -192,6 +192,14 @@ body {
   padding: 3px 6px;
 }
 
+.mapping-row.picked {
+  outline: 1px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 2px 6px;
+  color: var(--text);
+}
+
 #mapping-filter {
   width: 100%;
   box-sizing: border-box;
@@ -591,7 +599,17 @@ body {
   z-index: 5;
 }
 
-#viewer-toolbar button {
+#camera-corner {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+
+#viewer-toolbar button {,
+#camera-corner button {
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -603,12 +621,14 @@ body {
   transition: color 0.12s ease, border-color 0.12s ease;
 }
 
-#viewer-toolbar button:hover {
+#viewer-toolbar button:hover {,
+#camera-corner button:hover {
   color: var(--text);
   border-color: var(--border-strong);
 }
 
-#viewer-toolbar button.active {
+#viewer-toolbar button.active {,
+#camera-corner button.active {
   color: var(--text);
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -636,8 +656,8 @@ body {
 }
 
 #lighting-modal::backdrop {
-  background: rgba(5, 8, 12, 0.6);
-  backdrop-filter: blur(3px);
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .modal-head {
@@ -1093,7 +1113,8 @@ body {
   background: rgba(217, 138, 138, 0.12);
 }
 
-#viewer-toolbar button.edit {
+#viewer-toolbar button.edit {,
+#camera-corner button.edit {
   border-style: dashed;
   border-color: var(--warning);
   color: var(--text);
@@ -1378,7 +1399,8 @@ body {
   box-shadow: var(--glow);
 }
 
-#viewer-toolbar button {
+#viewer-toolbar button {,
+#camera-corner button {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -1392,19 +1414,22 @@ body {
   font-size: 0;
 }
 
-#viewer-toolbar button:hover {
+#viewer-toolbar button:hover {,
+#camera-corner button:hover {
   color: var(--text);
   background: var(--accent-soft);
   border-color: transparent;
 }
 
-#viewer-toolbar button.active {
+#viewer-toolbar button.active {,
+#camera-corner button.active {
   color: var(--text);
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-#viewer-toolbar button.edit {
+#viewer-toolbar button.edit {,
+#camera-corner button.edit {
   border-style: dashed;
   border-color: var(--warning);
   color: var(--text);
@@ -1727,12 +1752,19 @@ dialog::backdrop {
 @media (max-width: 900px) {
   #viewer-toolbar {
     max-width: calc(100vw - 24px);
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
-  #viewer-toolbar::-webkit-scrollbar {
-    display: none;
+  #camera-corner {
+    top: 8px;
+    left: 8px;
+  }
+
+  #app-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
   }
 
   #part-details.sheet {

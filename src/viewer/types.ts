@@ -60,6 +60,13 @@ export const DEFAULT_LIGHTING: LightingSettings = {
   exposure: 1.15,
 };
 
+/** Результат клика мышью по мешу в 3D (для редактора деталей: click-to-identify). */
+export interface MeshPickInfo {
+  meshIndex: number;
+  meshName: string;
+  partId: string | null;
+}
+
 export interface ViewerOptions {
   /** Вызывается при смене выбранной детали (null = ничего не выбрано) */
   onPartSelect?: (partId: string | null) => void;
@@ -80,6 +87,8 @@ export interface ViewerState {
   allMeshes: THREE.Mesh[];
   hotspots: Hotspot[];
   onPartSelect: (partId: string | null) => void;
+  onMeshPick: ((info: MeshPickInfo) => void) | null;
+  highlightedMeshIndex: number | null;
   onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
   onArStateChange?: (active: boolean) => void;
   arSession: ArSession | null;
@@ -140,6 +149,8 @@ export function createViewerState(options: ViewerOptions): ViewerState {
     allMeshes: [],
     hotspots: [],
     onPartSelect: options.onPartSelect ?? (() => undefined),
+    onMeshPick: null,
+    highlightedMeshIndex: null,
     onAnchorsChange: options.onAnchorsChange,
     onArStateChange: options.onArStateChange,
     arSession: null,

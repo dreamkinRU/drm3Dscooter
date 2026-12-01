@@ -3,7 +3,7 @@ import { resolvePartFromNames, type PartsCatalog } from '../parts';
 import { classifyPartByPosition } from '../part-position';
 import { tightMeshBox } from '../model-prepare';
 import type { MeshSuggestInput } from '../mapping-suggest';
-import type { RegisteredPart } from './types';
+import type { MeshPickInfo, RegisteredPart } from './types';
 import type { Viewer } from './index';
 
 const HIGHLIGHT_COLOR = 0x4f7396;
@@ -39,6 +39,56 @@ export class PartsModule {
       if (mesh.isMesh) list.push({ index: list.length, name: mesh.name });
     });
     return list;
+  }
+
+  /** Индекс меша в порядке обхода modelRoot (тот же порядок, что в getMeshList). */
+  private meshIndexOf(target: THREE.Object3D): number {
+    let i = -1;
+    let found = -1;
+    this.v.state.modelRoot?.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        i += 1;
+        if (obj === target && found < 0) found = i;
+      }
+    });
+    return found;
+  }
+
+  /** Хендлер клика по мешу в 3D (редактор деталей: сначала клик мышью, потом назначение группы). */
+  setMeshPickHandler(handler: ((info: MeshPickInfo) => void) | null): void {
+    this.v.state.onMeshPick = handler;
+  }
+
+  /** Подсветка одного меша по индексу getMeshList (null — снять подсветку). */
+  highlightMeshByIndex(meshIndex: number | null): void {
+    const s = this.v.state;
+    if (s.highlightedMeshIndex != null) this.setMeshHighlight(s.highlightedMeshIndex, false);
+    s.highlightedMeshIndex = meshIndex;
+    if (meshIndex != null) this.setMeshHighlight(meshIndex, true);
+    this.v.requestRender();
+  }
+
+  private setMeshHighlight(meshIndex: number, on: boolean): void {
+    let i = -1;
+    this.v.state.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      i += 1;
+      if (i !== meshIndex) return;
+      if (mesh.userData.baseEmissive === undefined) this.storeBaseEmissive(mesh);
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        if (!('emissive' in material)) continue;
+        const std = material as THREE.MeshStandardMaterial;
+        if (on) {
+          std.emissive.setHex(HIGHLIGHT_COLOR);
+          std.emissiveIntensity = HIGHLIGHT_INTENSITY;
+        } else {
+          std.emissive.setHex((mesh.userData.baseEmissive as number | undefined) ?? 0x000000);
+          std.emissiveIntensity = (mesh.userData.baseEmissiveIntensity as number | undefined) ?? 1;
+        }
+      }
+    });
   }
 
   /** Признаки мешей для авто-предложений редактора маппинга (имена + позиция + размер). */
@@ -97,6 +147,7 @@ export class PartsModule {
     });
     s.parts.clear();
     s.pickables.length = 0;
+    s.highlightedMeshIndex = null;
     for (const hotspot of s.hotspots) hotspot.element.remove();
     s.hotspots.length = 0;
     this.registerParts(catalog, s.modelRoot, { positional: false });
@@ -295,6 +346,14 @@ export class PartsModule {
       hits.length > 0
         ? ((hits[0].object.userData.partId as string | undefined) ?? null)
         : null;
+    if (s.onMeshPick && hits.length > 0) {
+      const mesh = hits[0].object;
+      s.onMeshPick({
+        meshIndex: this.meshIndexOf(mesh),
+        meshName: mesh.name,
+        partId: (mesh.userData.partId as string | undefined) ?? null,
+      });
+    }
     this.v.selectPart(partId, { focus: false });
   };
 

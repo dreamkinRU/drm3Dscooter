@@ -16,6 +16,7 @@ import {
   createViewerState,
   DEFAULT_LIGHTING,
   type LightingSettings,
+  type MeshPickInfo,
   type PartExplodeOverride,
   type ViewerOptions,
   type ViewerState,
@@ -182,6 +183,14 @@ export class Viewer {
 
   getMeshList(): { index: number; name: string }[] {
     return this.parts.getMeshList();
+  }
+
+  setMeshPickHandler(handler: ((info: MeshPickInfo) => void) | null): void {
+    this.parts.setMeshPickHandler(handler);
+  }
+
+  highlightMeshByIndex(meshIndex: number | null): void {
+    this.parts.highlightMeshByIndex(meshIndex);
   }
 
   getMeshSuggestInputs(): MeshSuggestInput[] {

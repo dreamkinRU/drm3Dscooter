@@ -11,12 +11,14 @@
         <div id="viewer-toolbar" role="toolbar" aria-label="Инструменты вьюера">
           <button id="btn-lighting" type="button" data-testid="btn-lighting" data-icon="lighting" title="Освещение" aria-label="Освещение"></button>
           <button id="btn-snapshot" type="button" data-testid="btn-snapshot" data-icon="snapshot" title="Снимок PNG (S)" aria-label="Снимок PNG (S)"></button>
-          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>
           <button id="btn-rotate" type="button" data-testid="btn-rotate" data-icon="rotate" title="Автовращение" aria-label="Автовращение"></button>
           <button id="btn-labels" type="button" data-testid="btn-labels" data-icon="labels" title="Названия деталей: скрыть / показать / редактировать положение (L)" aria-label="Названия деталей: скрыть, показать или редактировать (L)"></button>
           <button id="btn-measure" type="button" data-testid="btn-measure" data-icon="measure" title="Рулетка: 2 клика по модели (M)" aria-label="Рулетка: 2 клика по модели (M)"></button>
           <button id="btn-compare" type="button" data-testid="btn-compare" data-icon="compare" title="Сравнить две модели рядом (V)" aria-label="Сравнить две модели рядом (V)"></button>
           <button id="btn-ar" type="button" data-testid="btn-ar" data-icon="ar" title="AR: модель в реальном масштабе через камеру телефона (WebXR)" aria-label="AR: модель в реальном масштабе через камеру телефона (WebXR)"></button>
+        </div>
+        <div id="camera-corner">
+          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>
         </div>
         <div id="compare-bar" data-testid="compare-bar" hidden>
           <span class="hint">Модель B:</span>
@@ -65,7 +67,7 @@
             <summary data-testid="acc-parts-summary">Редактор деталей</summary>
             <button id="mapping-open" type="button" data-testid="mapping-open">Сопоставить меши вручную</button>
             <div id="mapping-block" hidden>
-              <p class="hint">Детали не распознаны — сопоставьте меши вручную (сохраняется):</p>
+              <p class="hint">Кликните по детали в 3D — она подсветится, а её строка найдётся в списке ниже. Затем выберите группу детали:</p>
               <input id="mapping-filter" type="search" data-testid="mapping-filter" placeholder="Фильтр по имени меша…" />
               <div class="mapping-toolbar">
                 <button id="mapping-accept-auto" type="button" data-testid="mapping-accept-auto">Принять все авто-предложения (≥60%)</button>

@@ -1237,6 +1237,22 @@ function showMappingPanel(): void {
     rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
   });
 
+  // click-to-identify: клик по мешу в 3D подсвечивает меш и его строку в списке, затем выбираем группу
+  const rowByMeshIndex = new Map<number, { row: HTMLElement; select: HTMLSelectElement }>();
+  selects.forEach((select, i) => {
+    rowByMeshIndex.set(Number(select.dataset.meshIndex), { row: rows[i].row, select });
+  });
+  viewer.setMeshPickHandler((info) => {
+    if (info.meshIndex < 0) return;
+    viewer.highlightMeshByIndex(info.meshIndex);
+    for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
+    const entry = rowByMeshIndex.get(info.meshIndex);
+    if (!entry) return;
+    entry.row.classList.add('picked');
+    entry.row.scrollIntoView({ block: 'nearest' });
+    entry.select.focus();
+  });
+
   mappingFilter.oninput = () => {
     const query = mappingFilter.value.trim().toLowerCase();
     for (const { row, meshName } of rows) {
@@ -1305,6 +1321,8 @@ function showMappingPanel(): void {
 
 function hideMappingPanel(): void {
   mappingBlock.hidden = true;
+  viewer.setMeshPickHandler(null);
+  viewer.highlightMeshByIndex(null);
 }
 
 async function loadModel(): Promise<void> {
