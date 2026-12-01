@@ -26,6 +26,30 @@
           <label class="hint" for="explode-range">Взрыв-схема</label>
           <input id="explode-range" data-testid="explode-range" type="range" min="0" max="100" value="0" />
         </div>
+        <div id="lighting-block">
+          <p class="hint">Освещение</p>
+          <div class="lighting-row">
+            <label for="light-key">Основной свет</label>
+            <input id="light-key" data-testid="light-key" type="range" min="0" max="400" value="260" />
+          </div>
+          <div class="lighting-row">
+            <label for="light-fill">Заполняющий</label>
+            <input id="light-fill" data-testid="light-fill" type="range" min="0" max="200" value="90" />
+          </div>
+          <div class="lighting-row">
+            <label for="light-hemi">Небо/земля</label>
+            <input id="light-hemi" data-testid="light-hemi" type="range" min="0" max="200" value="110" />
+          </div>
+          <div class="lighting-row">
+            <label for="light-ambient">Фоновый</label>
+            <input id="light-ambient" data-testid="light-ambient" type="range" min="0" max="100" value="35" />
+          </div>
+          <div class="lighting-row">
+            <label for="light-exposure">Экспозиция</label>
+            <input id="light-exposure" data-testid="light-exposure" type="range" min="50" max="200" value="115" />
+          </div>
+          <button id="lighting-reset" type="button" data-testid="lighting-reset">Сбросить свет</button>
+        </div>
         <ul id="parts-list" data-testid="parts-list"></ul>
       </aside>
       <main id="viewer-container" data-testid="viewer"></main>

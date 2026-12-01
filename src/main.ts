@@ -1,5 +1,5 @@
 import './style.css';
-import { Viewer } from './viewer';
+import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
 
@@ -14,6 +14,14 @@ const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
 const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
+const lightingEls = {
+  key: document.querySelector<HTMLInputElement>('#light-key'),
+  fill: document.querySelector<HTMLInputElement>('#light-fill'),
+  hemi: document.querySelector<HTMLInputElement>('#light-hemi'),
+  ambient: document.querySelector<HTMLInputElement>('#light-ambient'),
+  exposure: document.querySelector<HTMLInputElement>('#light-exposure'),
+};
+const lightingResetEl = document.querySelector<HTMLButtonElement>('#lighting-reset');
 
 if (
   !container ||
@@ -26,11 +34,14 @@ if (
   !mappingListEl ||
   !mappingApplyEl ||
   !explodeRangeEl ||
-  !appVersionEl
+  !appVersionEl ||
+  !lightingResetEl ||
+  Object.values(lightingEls).some((el) => !el)
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
-      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version',
+      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version, ' +
+      '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset)',
   );
 }
 
@@ -45,6 +56,8 @@ const mappingBlock = mappingBlockEl;
 const mappingList = mappingListEl;
 const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
+const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
+const lightingReset = lightingResetEl;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -68,9 +81,13 @@ const viewer = new Viewer(container, {
   },
 });
 
+// доступ к viewer из консоли/e2e
+(window as unknown as { __viewer: Viewer }).__viewer = viewer;
+
 buildPartsList();
 setupUpload();
 setupExplode();
+setupLighting();
 void loadModel();
 
 function setupExplode(): void {
@@ -82,6 +99,49 @@ function setupExplode(): void {
 function resetExplode(): void {
   explodeRange.value = '0';
   viewer.setExploded(0);
+}
+
+const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
+
+function loadLighting(): LightingSettings {
+  try {
+    const raw = localStorage.getItem(LIGHTING_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_LIGHTING };
+    return { ...DEFAULT_LIGHTING, ...(JSON.parse(raw) as Partial<LightingSettings>) };
+  } catch {
+    return { ...DEFAULT_LIGHTING };
+  }
+}
+
+function saveLighting(settings: LightingSettings): void {
+  try {
+    localStorage.setItem(LIGHTING_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
+  }
+}
+
+function setupLighting(): void {
+  const initial = loadLighting();
+  for (const [name, input] of Object.entries(lightInputs) as [keyof LightingSettings, HTMLInputElement][]) {
+    input.value = String(Math.round(initial[name] * 100));
+  }
+  viewer.setLighting(initial);
+  for (const [name, input] of Object.entries(lightInputs) as [keyof LightingSettings, HTMLInputElement][]) {
+    input.addEventListener('input', () => {
+      const next: LightingSettings = { ...viewer.getLighting(), [name]: Number(input.value) / 100 };
+      viewer.setLighting(next);
+      saveLighting(next);
+    });
+  }
+  lightingReset.addEventListener('click', () => {
+    const defaults = { ...DEFAULT_LIGHTING };
+    for (const [name, input] of Object.entries(lightInputs) as [keyof LightingSettings, HTMLInputElement][]) {
+      input.value = String(Math.round(defaults[name] * 100));
+    }
+    viewer.setLighting(defaults);
+    saveLighting(defaults);
+  });
 }
 
 function buildPartsList(): void {

@@ -69,6 +69,28 @@ interface CameraFlight {
   duration: number;
 }
 
+/** Настройки освещения сцены (управляются из UI-раздела «Освещение»). */
+export interface LightingSettings {
+  /** основной направленный свет */
+  key: number;
+  /** заполняющий свет */
+  fill: number;
+  /** полусфера небо/земля */
+  hemi: number;
+  /** фоновый ambient */
+  ambient: number;
+  /** экспозиция тон-маппинга */
+  exposure: number;
+}
+
+export const DEFAULT_LIGHTING: LightingSettings = {
+  key: 2.6,
+  fill: 0.9,
+  hemi: 1.1,
+  ambient: 0.35,
+  exposure: 1.15,
+};
+
 export interface ViewerOptions {
   /** Вызывается при смене выбранной детали (null = ничего не выбрано) */
   onPartSelect?: (partId: string | null) => void;
@@ -110,6 +132,11 @@ export class Viewer {
   private explodedStart = 0;
   private readonly modelCenter = new THREE.Vector3();
   private ktx2Loader: KTX2Loader | null = null;
+  private lighting: LightingSettings = { ...DEFAULT_LIGHTING };
+  private readonly keyLight = new THREE.DirectionalLight(0xffffff, DEFAULT_LIGHTING.key);
+  private readonly fillLight = new THREE.DirectionalLight(0xbfd0e0, DEFAULT_LIGHTING.fill);
+  private readonly hemiLight = new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, DEFAULT_LIGHTING.hemi);
+  private readonly ambientLight = new THREE.AmbientLight(0xffffff, DEFAULT_LIGHTING.ambient);
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -118,7 +145,7 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = this.lighting.exposure;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -142,14 +169,9 @@ export class Viewer {
 
     // IBL (scene.environment) освещает только PBR-материалы (MeshStandardMaterial из GLB).
     // OBJ/MTL и часть FBX дают MeshPhong/Lambert — без классических источников света они чёрные.
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-    this.scene.add(new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, 1.1));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.6);
-    keyLight.position.set(3, 5, 2);
-    this.scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xbfd0e0, 0.9);
-    fillLight.position.set(-4, 2.5, -3);
-    this.scene.add(fillLight);
+    this.keyLight.position.set(3, 5, 2);
+    this.fillLight.position.set(-4, 2.5, -3);
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.fillLight);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -166,6 +188,21 @@ export class Viewer {
   /** Просит перерисовать кадр при следующем rAF. */
   requestRender(): void {
     this.needsRender = true;
+  }
+
+  /** Применяет (частично) настройки освещения и просит кадр. */
+  setLighting(patch: Partial<LightingSettings>): void {
+    this.lighting = { ...this.lighting, ...patch };
+    this.keyLight.intensity = this.lighting.key;
+    this.fillLight.intensity = this.lighting.fill;
+    this.hemiLight.intensity = this.lighting.hemi;
+    this.ambientLight.intensity = this.lighting.ambient;
+    this.renderer.toneMappingExposure = this.lighting.exposure;
+    this.requestRender();
+  }
+
+  getLighting(): LightingSettings {
+    return { ...this.lighting };
   }
 
   /** Добавляет объект в сцену и наводит камеру. */

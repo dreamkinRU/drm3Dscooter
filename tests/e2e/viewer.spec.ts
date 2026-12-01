@@ -109,3 +109,28 @@ test('необработанная ошибка (unhandledrejection) показ�
   });
   await expect(page.getByTestId('upload-status')).toContainText('boom-test');
 });
+
+test('раздел «Освещение»: слайдеры меняют свет, сброс возвращает дефолт, выбор сохраняется', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const getLighting = () =>
+    page.evaluate(
+      () => (window as unknown as { __viewer: { getLighting(): Record<string, number> } }).__viewer.getLighting(),
+    );
+  const before = await getLighting();
+  expect(before.key).toBeCloseTo(2.6, 5);
+  expect(before.exposure).toBeCloseTo(1.15, 5);
+
+  await page.getByTestId('light-key').fill('400');
+  await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
+  await page.getByTestId('light-exposure').fill('50');
+  await expect.poll(async () => (await getLighting()).exposure, { timeout: 5000 }).toBeCloseTo(0.5, 5);
+
+  // перезагрузка: значение из localStorage
+  await page.reload();
+  await waitForModel(page);
+  await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
+
+  await page.getByTestId('lighting-reset').click();
+  await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(2.6, 5);
+});

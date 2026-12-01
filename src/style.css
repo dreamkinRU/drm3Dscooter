@@ -163,6 +163,52 @@ body {
   margin: 0 0 18px;
 }
 
+#lighting-block {
+  margin: 0 0 18px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(24, 30, 40, 0.5);
+}
+
+#lighting-block > .hint {
+  margin-bottom: 6px;
+}
+
+.lighting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.lighting-row input {
+  width: 130px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#lighting-reset {
+  margin-top: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-raise);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+#lighting-reset:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
 #explode-range {
   width: 100%;
   accent-color: var(--accent);
