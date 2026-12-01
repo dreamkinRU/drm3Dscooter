@@ -166,6 +166,21 @@ export class Viewer {
   private readonly fillLight = new THREE.DirectionalLight(0xbfd0e0, DEFAULT_LIGHTING.fill);
   private readonly hemiLight = new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, DEFAULT_LIGHTING.hemi);
   private readonly ambientLight = new THREE.AmbientLight(0xffffff, DEFAULT_LIGHTING.ambient);
+  private compareMode = false;
+  private compareSplit = 0.5;
+  private readonly compareScene = new THREE.Scene();
+  private readonly compareCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  private compareRoot: THREE.Object3D | null = null;
+  private readonly compareCenter = new THREE.Vector3();
+  private readonly compareMeshes: THREE.Mesh[] = [];
+  private compareUrls: string[] = [];
+  private readonly compareDivider: HTMLDivElement;
+  private readonly compareTagA: HTMLDivElement;
+  private readonly compareTagB: HTMLDivElement;
+  private readonly compareKeyLight = new THREE.DirectionalLight(0xffffff, DEFAULT_LIGHTING.key);
+  private readonly compareFillLight = new THREE.DirectionalLight(0xbfd0e0, DEFAULT_LIGHTING.fill);
+  private readonly compareHemiLight = new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, DEFAULT_LIGHTING.hemi);
+  private readonly compareAmbientLight = new THREE.AmbientLight(0xffffff, DEFAULT_LIGHTING.ambient);
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -204,6 +219,28 @@ export class Viewer {
     this.fillLight.position.set(-4, 2.5, -3);
     this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.fillLight);
 
+    // Вторая сцена для режима сравнения (split-view): свои огни, та же IBL-окружение
+    this.compareScene.background = new THREE.Color(0x0c0f14);
+    this.compareScene.environment = this.scene.environment;
+    this.compareKeyLight.position.set(3, 5, 2);
+    this.compareFillLight.position.set(-4, 2.5, -3);
+    this.compareScene.add(this.compareAmbientLight, this.compareHemiLight, this.compareKeyLight, this.compareFillLight);
+    // Разделитель половин + теги A/B поверх canvas
+    this.compareDivider = document.createElement('div');
+    this.compareDivider.id = 'compare-divider';
+    this.compareDivider.dataset.testid = 'compare-divider';
+    this.compareDivider.title = 'Перетащите, чтобы изменить ширину половин';
+    this.compareDivider.addEventListener('pointerdown', this.handleCompareDividerDown);
+    this.compareTagA = document.createElement('div');
+    this.compareTagA.className = 'compare-tag';
+    this.compareTagA.dataset.testid = 'compare-tag-a';
+    this.compareTagA.textContent = 'A';
+    this.compareTagB = document.createElement('div');
+    this.compareTagB.className = 'compare-tag';
+    this.compareTagB.dataset.testid = 'compare-tag-b';
+    this.compareTagB.textContent = 'B';
+    container.append(this.compareDivider, this.compareTagA, this.compareTagB);
+
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
     this.handleResize();
@@ -229,6 +266,10 @@ export class Viewer {
     this.hemiLight.intensity = this.lighting.hemi;
     this.ambientLight.intensity = this.lighting.ambient;
     this.renderer.toneMappingExposure = this.lighting.exposure;
+    this.compareKeyLight.intensity = this.lighting.key;
+    this.compareFillLight.intensity = this.lighting.fill;
+    this.compareHemiLight.intensity = this.lighting.hemi;
+    this.compareAmbientLight.intensity = this.lighting.ambient;
     this.requestRender();
   }
 
@@ -260,7 +301,7 @@ export class Viewer {
 
   /** Снимок вьюпорта в полном разрешении (dataURL PNG). */
   captureSnapshot(): string | null {
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     const src = this.renderer.domElement;
     if (!src.width || !src.height) return null;
     return src.toDataURL('image/png');
@@ -271,7 +312,7 @@ export class Viewer {
    * копируем в 2D-canvas — буфер валиден в рамках одной задачи.
    */
   captureThumbnail(maxSize = 160): string | null {
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     const src = this.renderer.domElement;
     if (!src.width || !src.height) return null;
     const scale = maxSize / Math.max(src.width, src.height);
@@ -355,6 +396,131 @@ export class Viewer {
     this.requestRender();
   }
 
+  /** Режим сравнения: два scissor-вьюпорта в одном canvas, разделитель перетаскивается мышью. */
+  setCompareMode(on: boolean): void {
+    this.compareMode = on;
+    this.container.classList.toggle('compare-mode', on);
+    this.handleResize();
+  }
+
+  isCompareMode(): boolean {
+    return this.compareMode;
+  }
+
+  getCompareSplit(): number {
+    return this.compareSplit;
+  }
+
+  setCompareSplit(t: number): void {
+    this.compareSplit = Math.min(Math.max(t, 0.2), 0.8);
+    this.layoutCompareOverlays();
+    this.handleResize();
+  }
+
+  /** Устанавливает модель B во вторую сцену: подготовка как у основной модели. */
+  setCompareModel(root: THREE.Object3D): void {
+    this.clearCompareModel();
+    normalizeModelScale(root);
+    splitByMaterial(root);
+    ensureVertexNormals(root);
+    setDoubleSided(root);
+    liftBlackMaterials(root);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    if (!box.isEmpty()) box.getCenter(this.compareCenter);
+    else this.compareCenter.set(0, 0, 0);
+    this.compareRoot = root;
+    this.compareScene.add(root);
+    this.compareMeshes.length = 0;
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) this.compareMeshes.push(obj as THREE.Mesh);
+    });
+    this.requestRender();
+  }
+
+  clearCompareModel(): void {
+    if (this.compareRoot) {
+      this.compareScene.remove(this.compareRoot);
+      this.disposeObject(this.compareRoot);
+      this.compareRoot = null;
+    }
+    this.compareMeshes.length = 0;
+    this.compareCenter.set(0, 0, 0);
+    this.revokeUrls(this.compareUrls);
+    this.requestRender();
+  }
+
+  hasCompareModel(): boolean {
+    return this.compareRoot !== null;
+  }
+
+  getCompareMeshCount(): number {
+    return this.compareMeshes.length;
+  }
+
+  private revokeUrls(urls: string[]): void {
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls.length = 0;
+  }
+
+  private readonly handleCompareDividerDown = (event: PointerEvent): void => {
+    if (!this.compareMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const onMove = (e: PointerEvent): void => {
+      const rect = this.container.getBoundingClientRect();
+      if (rect.width > 0) this.setCompareSplit((e.clientX - rect.left) / rect.width);
+    };
+    const onUp = (): void => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  private layoutCompareOverlays(): void {
+    this.compareDivider.style.left = `${Math.round(this.compareSplit * 1000) / 10}%`;
+    this.compareTagA.style.left = `${Math.round((this.compareSplit / 2) * 1000) / 10}%`;
+    this.compareTagB.style.left = `${Math.round(((1 + this.compareSplit) / 2) * 1000) / 10}%`;
+  }
+
+  /** Камера B = камера A, смещённая на (центр B − центр A): обе модели выглядят одинаково обрамлёнными. */
+  private syncCompareCamera(): void {
+    const offset = new THREE.Vector3().subVectors(this.compareCenter, this.modelCenter);
+    this.compareCamera.position.copy(this.camera.position).add(offset);
+    this.compareCamera.quaternion.copy(this.camera.quaternion);
+    this.compareCamera.near = this.camera.near;
+    this.compareCamera.far = this.camera.far;
+    this.compareCamera.updateProjectionMatrix();
+  }
+
+  /** Один кадр: в режиме сравнения — два scissor-вьюпорта, иначе обычный рендер во весь canvas. */
+  private renderFrame(): void {
+    const size = new THREE.Vector2();
+    this.renderer.getSize(size);
+    const pr = this.renderer.getPixelRatio();
+    const w = Math.max(1, Math.round(size.x * pr));
+    const h = Math.max(1, Math.round(size.y * pr));
+    if (!this.compareMode) {
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.syncCompareCamera();
+    const splitX = Math.max(1, Math.min(w - 1, Math.round(w * this.compareSplit)));
+    this.renderer.setScissorTest(true);
+    this.renderer.setViewport(0, 0, splitX, h);
+    this.renderer.setScissor(0, 0, splitX, h);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setViewport(splitX, 0, w - splitX, h);
+    this.renderer.setScissor(splitX, 0, w - splitX, h);
+    this.renderer.render(this.compareScene, this.compareCamera);
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, w, h);
+  }
+
   /** Загружает GLB (meshopt-сжатие поддерживается из коробки) и наводит камеру. */
   async loadGLB(url: string): Promise<THREE.Group> {
     const loader = new GLTFLoader();
@@ -376,9 +542,23 @@ export class Viewer {
    * .fbx и .obj. Старая модель остаётся на месте, если файл не распарсился.
    */
   async loadModelFile(file: File): Promise<THREE.Object3D> {
+    const root = await this.parseModelFile(file);
+    this.setModel(root);
+    return root;
+  }
+
+  /** Загружает вторую модель (B) для режима сравнения — основная сцена при этом не меняется. */
+  async loadCompareFile(file: File): Promise<THREE.Object3D> {
+    const root = await this.parseModelFile(file, this.compareUrls);
+    this.setCompareModel(root);
+    return root;
+  }
+
+  /** Парсит файл модели (.glb/.gltf/.fbx/.obj/.zip) без подмены основной сцены; blob-URL архивов складываем в urlBucket. */
+  private async parseModelFile(file: File, urlBucket: string[] = this.archiveUrls): Promise<THREE.Object3D> {
     const format = detectModelFormat(file.name);
-    if (format === 'zip') return this.loadArchiveFile(file);
-    this.revokeArchiveUrls();
+    if (format === 'zip') return this.parseArchiveFile(file, urlBucket);
+    this.revokeUrls(urlBucket);
     const objectUrl = URL.createObjectURL(file);
     try {
       let root: THREE.Object3D;
@@ -394,7 +574,6 @@ export class Viewer {
       } else {
         throw new Error(`Неподдерживаемый формат файла: ${file.name}`);
       }
-      this.setModel(root);
       return root;
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -406,8 +585,8 @@ export class Viewer {
    * распаковывает, ищет модель (.glb/.gltf/.fbx/.obj) и отдаёт ресурсы архива
    * загрузчикам через LoadingManager, чтобы .gltf/.obj+MTL находили .bin и текстуры.
    */
-  async loadArchiveFile(file: File): Promise<THREE.Object3D> {
-    this.revokeArchiveUrls();
+  private async parseArchiveFile(file: File, urlBucket: string[] = this.archiveUrls): Promise<THREE.Object3D> {
+    this.revokeUrls(urlBucket);
     const data = new Uint8Array(await file.arrayBuffer());
     let flat: Record<string, Uint8Array>;
     try {
@@ -428,7 +607,7 @@ export class Viewer {
     for (const path of paths) {
       const url = URL.createObjectURL(new Blob([flat[path] as BlobPart]));
       blobUrls.set(path, url);
-      this.archiveUrls.push(url);
+      urlBucket.push(url);
     }
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((url) => {
@@ -458,7 +637,6 @@ export class Viewer {
     } else {
       throw new Error(`В архиве не найдена модель: ${modelPath}`);
     }
-    this.setModel(root);
     return root;
   }
 
@@ -950,6 +1128,10 @@ export class Viewer {
     for (const hotspot of this.hotspots) hotspot.element.remove();
     this.hotspots.length = 0;
     this.revokeArchiveUrls();
+    this.clearCompareModel();
+    this.compareDivider.remove();
+    this.compareTagA.remove();
+    this.compareTagB.remove();
     this.renderer.dispose();
   }
 
@@ -979,18 +1161,25 @@ export class Viewer {
     if (this.exploded !== this.explodedTarget) this.advanceExplosion(performance.now());
     if (this.needsRender) {
       this.needsRender = false;
-      this.renderer.render(this.scene, this.camera);
-      this.updateHotspots();
-      this.updateMeasurementLabels();
+      this.renderFrame();
+      if (!this.compareMode) {
+        this.updateHotspots();
+        this.updateMeasurementLabels();
+      }
     }
   };
 
   private handleResize(): void {
     const width = this.container.clientWidth || 1;
     const height = this.container.clientHeight || 1;
-    this.camera.aspect = width / height;
+    const leftW = this.compareMode ? width * this.compareSplit : width;
+    const rightW = this.compareMode ? width * (1 - this.compareSplit) : width;
+    this.camera.aspect = leftW / height;
+    this.compareCamera.aspect = rightW / height;
     this.camera.updateProjectionMatrix();
+    this.compareCamera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.layoutCompareOverlays();
     this.requestRender();
   }
 
@@ -1118,7 +1307,7 @@ export class Viewer {
   };
 
   private readonly handleClick = (event: MouseEvent): void => {
-    if (this.measureMode) {
+    if (this.measureMode && !this.compareMode) {
       this.handleMeasureClick(event);
       return;
     }
@@ -1131,6 +1320,14 @@ export class Viewer {
       return;
     }
     this.updatePointer(event);
+    if (this.compareMode) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      const onLeftHalf = event.clientX - rect.left < rect.width * this.compareSplit;
+      if (!onLeftHalf) {
+        this.selectPart(null);
+        return;
+      }
+    }
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.pickables, false);
     const partId =

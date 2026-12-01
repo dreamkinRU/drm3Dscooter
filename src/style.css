@@ -912,3 +912,93 @@ body {
     grid-template-rows: auto 55vh auto;
   }
 }
+
+/* --- режим сравнения двух моделей (split-view) --- */
+#compare-bar {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-raise);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  z-index: 5;
+  backdrop-filter: blur(8px);
+}
+
+#compare-bar[hidden] {
+  display: none;
+}
+
+#compare-bar button {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(13, 17, 24, 0.78);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#compare-bar button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+#compare-name {
+  color: var(--accent-2);
+  font-size: 12px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#compare-divider {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  cursor: col-resize;
+  background: var(--accent-soft);
+  border-left: 1px solid var(--border-strong);
+  z-index: 4;
+  touch-action: none;
+}
+
+#viewer-container.compare-mode #compare-divider {
+  display: block;
+}
+
+.compare-tag {
+  display: none;
+  position: absolute;
+  top: 52px;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--bg-raise);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+#viewer-container.compare-mode .compare-tag {
+  display: block;
+}
+
+#viewer-container.compare-mode .hotspot,
+#viewer-container.compare-mode .measure-label,
+#viewer-container.ar-active .hotspot,
+#viewer-container.ar-active .measure-label {
+  visibility: hidden;
+  pointer-events: none;
+}

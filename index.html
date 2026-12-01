@@ -71,6 +71,14 @@
           <button id="btn-labels" type="button" data-testid="btn-labels" title="Подписи деталей (L)">🏷 Подписи</button>
           <button id="btn-measure" type="button" data-testid="btn-measure" title="Рулетка: 2 клика по модели (M)">📏 Рулетка</button>
           <button id="btn-edit-hotspots" type="button" data-testid="btn-edit-hotspots" title="Редактировать привязку меток: перетащите метку, двойной клик — сброс">✏ Метки</button>
+          <button id="btn-compare" type="button" data-testid="btn-compare" title="Сравнить две модели рядом (V)">⫶ Сравнить</button>
+        </div>
+        <div id="compare-bar" data-testid="compare-bar" hidden>
+          <span class="hint">Модель B:</span>
+          <button id="compare-upload" type="button" data-testid="compare-upload" title="Загрузить вторую модель (.glb / .fbx / .obj / .zip)">⬆ Загрузить</button>
+          <span id="compare-name" data-testid="compare-name"></span>
+          <button id="compare-exit" type="button" data-testid="compare-exit" title="Выйти из режима сравнения">✕</button>
+          <input id="compare-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
         </div>
       </main>
       <section id="part-details" data-testid="part-details">

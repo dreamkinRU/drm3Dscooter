@@ -68,6 +68,12 @@ const btnRotateEl = document.querySelector<HTMLButtonElement>('#btn-rotate');
 const btnLabelsEl = document.querySelector<HTMLButtonElement>('#btn-labels');
 const btnMeasureEl = document.querySelector<HTMLButtonElement>('#btn-measure');
 const btnEditHotspotsEl = document.querySelector<HTMLButtonElement>('#btn-edit-hotspots');
+const btnCompareEl = document.querySelector<HTMLButtonElement>('#btn-compare');
+const compareBarEl = document.querySelector<HTMLElement>('#compare-bar');
+const compareUploadEl = document.querySelector<HTMLButtonElement>('#compare-upload');
+const compareNameEl = document.querySelector<HTMLElement>('#compare-name');
+const compareExitEl = document.querySelector<HTMLButtonElement>('#compare-exit');
+const compareFileInputEl = document.querySelector<HTMLInputElement>('#compare-file-input');
 
 if (
   !container ||
@@ -112,7 +118,13 @@ if (
   !btnRotateEl ||
   !btnLabelsEl ||
   !btnMeasureEl ||
-  !btnEditHotspotsEl
+  !btnEditHotspotsEl ||
+  !btnCompareEl ||
+  !compareBarEl ||
+  !compareUploadEl ||
+  !compareNameEl ||
+  !compareExitEl ||
+  !compareFileInputEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
@@ -165,6 +177,12 @@ const btnRotate = btnRotateEl;
 const btnLabels = btnLabelsEl;
 const btnMeasure = btnMeasureEl;
 const btnEditHotspots = btnEditHotspotsEl;
+const btnCompare = btnCompareEl;
+const compareBar = compareBarEl;
+const compareUpload = compareUploadEl;
+const compareName = compareNameEl;
+const compareExit = compareExitEl;
+const compareFileInput = compareFileInputEl;
 const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
@@ -307,6 +325,7 @@ setupViewerToolbar();
 setupPartsFilter();
 setupClipping();
 setupHotkeys();
+setupCompare();
 void loadModel();
 
 function setupExplode(): void {
@@ -362,7 +381,7 @@ function setupExplode(): void {
   });
 }
 
-/** Горячие клавиши: E — взрыв, C — сечение, L — подписи, R — камера, S — снимок. */
+/** Горячие клавиши: E — взрыв, C — сечение, L — подписи, R — камера, S — снимок, V — сравнение моделей. */
 function setupHotkeys(): void {
   window.addEventListener('keydown', (event) => {
     const target = event.target as HTMLElement | null;
@@ -393,6 +412,8 @@ function setupHotkeys(): void {
       viewer.resetCamera();
     } else if (key === 's') {
       btnSnapshot.click();
+    } else if (key === 'v') {
+      btnCompare.click();
     }
   });
 }
@@ -456,6 +477,57 @@ function setupLighting(): void {
     }
     viewer.setLighting(defaults);
     saveLighting(defaults);
+  });
+}
+
+/** Режим сравнения двух моделей: split-view с перетаскиваемым разделителем и загрузкой модели B. */
+function setupCompare(): void {
+  btnCompare.addEventListener('click', () => {
+    const on = !viewer.isCompareMode();
+    if (on) {
+      // в режиме сравнения замеры и редактирование меток отключаем
+      if (viewer.isMeasureMode()) {
+        viewer.setMeasureMode(false);
+        btnMeasure.classList.remove('active');
+      }
+      if (viewer.isHotspotEditMode()) {
+        viewer.setHotspotEditMode(false);
+        btnEditHotspots.classList.remove('active');
+      }
+      viewer.setCompareMode(true);
+      compareBar.hidden = false;
+      btnCompare.classList.add('active');
+    } else {
+      viewer.setCompareMode(false);
+      viewer.clearCompareModel();
+      compareBar.hidden = true;
+      compareName.textContent = '';
+      btnCompare.classList.remove('active');
+    }
+  });
+  compareExit.addEventListener('click', () => {
+    if (viewer.isCompareMode()) btnCompare.click();
+  });
+  compareUpload.addEventListener('click', () => compareFileInput.click());
+  compareFileInput.addEventListener('change', () => {
+    const file = compareFileInput.files?.[0];
+    // Сброс, чтобы повторный выбор того же файла снова вызывал change
+    compareFileInput.value = '';
+    if (!file || !viewer.isCompareMode()) return;
+    setUploadStatus(`Загружаю вторую модель «${file.name}»…`, 'info');
+    void viewer
+      .loadCompareFile(file)
+      .then(() => {
+        compareName.textContent = file.name;
+        setUploadStatus(
+          `Сравнение: A = ${currentUploadedFile?.name ?? 'scooter.glb'} · B = ${file.name} (${viewer.getCompareMeshCount()} мешей)`,
+          'ok',
+        );
+      })
+      .catch((error: unknown) => {
+        const detail = error instanceof Error && error.message ? `: ${error.message}` : '';
+        setUploadStatus(`Не удалось загрузить модель B${detail}`, 'error');
+      });
   });
 }
 
