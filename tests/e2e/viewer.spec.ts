@@ -86,7 +86,7 @@ test('настройки взрыв-схемы: режим направлени�
   const settings = await page.evaluate(() =>
     (window as unknown as { __viewer: { getExplodeSettings(): unknown } }).__viewer.getExplodeSettings(),
   );
-  expect(settings).toEqual({ mode: 'vertical', strength: 1.5 });
+  expect(settings).toMatchObject({ mode: 'vertical', strength: 1.5 });
   await expect(page.getByTestId('explode-strength-value')).toHaveText('150%');
 
   // vertical-режим: хотспот руля (выше центра модели) при взрыве уходит вверх по экрану (y уменьшается)
@@ -104,7 +104,7 @@ test('настройки взрыв-схемы: режим направлени�
     .toBeLessThan(before - 5);
 
   const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.explode'));
-  expect(JSON.parse(stored ?? '{}')).toEqual({ mode: 'vertical', strength: 1.5 });
+  expect(JSON.parse(stored ?? '{}')).toMatchObject({ mode: 'vertical', strength: 1.5 });
 });
 
 test('хотспоты не накладываются друг на друга (de-clutter)', async ({ page }) => {
@@ -314,6 +314,88 @@ test('редактор меток: drag хотспота сохраняет пр
     ).length,
   );
   expect(after).toBeGreaterThanOrEqual(1);
+});
+
+test('hotspot-метки видимы (регресс: случайно не скрыть все visibility:hidden)', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const hotspot = page.locator('.hotspot').first();
+  await expect(hotspot).toBeAttached();
+  const visibility = await hotspot.evaluate(
+    (el) => getComputedStyle(el).visibility,
+  );
+  expect(visibility).toBe('visible');
+  // и после переключения 🏷 Подписи они снова видимы
+  await page.keyboard.press('l');
+  await page.keyboard.press('l');
+  const visibility2 = await hotspot.evaluate((el) => getComputedStyle(el).visibility);
+  expect(visibility2).toBe('visible');
+});
+
+test('группы кнопок деталей в правой панели: 4 секции, клик выбирает деталь', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const groups = page.getByTestId('part-groups').locator('.part-group');
+  await expect(groups).toHaveCount(4);
+  await expect(page.locator('.part-group-title').first()).toHaveText('Рулевая');
+  // на демо-модели есть Руль, но нет Демпфера — кнопки только для распознанных деталей
+  await expect(page.getByTestId('part-btn-handlebar')).toBeVisible();
+  await expect(page.getByTestId('part-btn-damper')).toHaveCount(0);
+  await page.getByTestId('part-btn-handlebar').click();
+  await expect(page.getByTestId('part-btn-handlebar')).toHaveClass(/active/);
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#part=handlebar');
+  await expect(page.getByTestId('part-details').locator('h2')).toHaveText('Руль');
+});
+
+test('освещение — модалка: 💡 открывает, слайдер меняет свет, ✕ закрывает', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const modal = page.getByTestId('lighting-modal');
+  await expect(modal).not.toBeVisible();
+  await page.getByTestId('btn-lighting').click();
+  await expect(modal).toBeVisible();
+  const isOpen = await page.evaluate(
+    () => (document.querySelector('dialog#lighting-modal') as HTMLDialogElement | null)?.open,
+  );
+  expect(isOpen).toBe(true);
+  await page.getByTestId('light-key').fill('0');
+  const key = await page.evaluate(() =>
+    (window as unknown as { __viewer: { getLighting(): { key: number } } }).__viewer.getLighting().key,
+  );
+  expect(key).toBe(0);
+  await page.getByTestId('lighting-close').click();
+  await expect(modal).not.toBeVisible();
+});
+
+test('редактор взрыв-схемы: угол отлёта, поворот, скорость — применяются и сохраняются', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('explode-yaw').fill('45');
+  await page.getByTestId('explode-spin').fill('60');
+  await page.getByTestId('explode-duration').fill('1200');
+  await expect(page.getByTestId('explode-yaw-value')).toHaveText('45°');
+  await expect(page.getByTestId('explode-spin-value')).toHaveText('60°');
+  await expect(page.getByTestId('explode-duration-value')).toHaveText('1200 мс');
+  const settings = await page.evaluate(() =>
+    (window as unknown as { __viewer: { getExplodeSettings(): Record<string, unknown> } }).__viewer.getExplodeSettings(),
+  );
+  expect(settings).toMatchObject({ yawDeg: 45, spinDeg: 60, durationMs: 1200 });
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.explode'));
+  expect(JSON.parse(stored ?? '{}')).toMatchObject({ yawDeg: 45, spinDeg: 60, durationMs: 1200 });
+});
+
+test('кнопка загрузки — иконка в шапке после логотипа, с тултипом и без текста', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const btn = page.getByTestId('upload-model');
+  await expect(btn).toBeVisible();
+  const title = await btn.getAttribute('title');
+  expect(title).toContain('Загрузить свою модель (.glb / .fbx / .obj / .zip)');
+  const text = (await btn.textContent()) ?? '';
+  expect(text.trim().length).toBeLessThanOrEqual(2);
+  // в шапке, сразу после заголовка
+  const inHeader = await btn.evaluate((el) => el.closest('h1') !== null);
+  expect(inHeader).toBe(true);
 });
 
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {

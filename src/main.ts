@@ -36,6 +36,16 @@ const explodeModeEl = document.querySelector<HTMLSelectElement>('#explode-mode')
 const explodeStrengthEl = document.querySelector<HTMLInputElement>('#explode-strength');
 const explodeStrengthValueEl = document.querySelector<HTMLElement>('#explode-strength-value');
 const explodeExportEl = document.querySelector<HTMLButtonElement>('#explode-export');
+const explodeYawEl = document.querySelector<HTMLInputElement>('#explode-yaw');
+const explodeYawValueEl = document.querySelector<HTMLElement>('#explode-yaw-value');
+const explodeSpinEl = document.querySelector<HTMLInputElement>('#explode-spin');
+const explodeSpinValueEl = document.querySelector<HTMLElement>('#explode-spin-value');
+const explodeDurationEl = document.querySelector<HTMLInputElement>('#explode-duration');
+const explodeDurationValueEl = document.querySelector<HTMLElement>('#explode-duration-value');
+const btnLightingEl = document.querySelector<HTMLButtonElement>('#btn-lighting');
+const lightingModalEl = document.querySelector<HTMLDialogElement>('#lighting-modal');
+const lightingCloseEl = document.querySelector<HTMLButtonElement>('#lighting-close');
+const partGroupsEl = document.querySelector<HTMLElement>('#part-groups');
 const clipRangeEl = document.querySelector<HTMLInputElement>('#clip-range');
 const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
@@ -76,6 +86,16 @@ if (
   !explodeStrengthEl ||
   !explodeStrengthValueEl ||
   !explodeExportEl ||
+  !explodeYawEl ||
+  !explodeYawValueEl ||
+  !explodeSpinEl ||
+  !explodeSpinValueEl ||
+  !explodeDurationEl ||
+  !explodeDurationValueEl ||
+  !btnLightingEl ||
+  !lightingModalEl ||
+  !lightingCloseEl ||
+  !partGroupsEl ||
   !clipRangeEl ||
   !clipValueEl ||
   !appVersionEl ||
@@ -119,6 +139,16 @@ const explodeMode = explodeModeEl;
 const explodeStrength = explodeStrengthEl;
 const explodeStrengthValue = explodeStrengthValueEl;
 const explodeExport = explodeExportEl;
+const explodeYaw = explodeYawEl;
+const explodeYawValue = explodeYawValueEl;
+const explodeSpin = explodeSpinEl;
+const explodeSpinValue = explodeSpinValueEl;
+const explodeDuration = explodeDurationEl;
+const explodeDurationValue = explodeDurationValueEl;
+const btnLighting = btnLightingEl;
+const lightingModal = lightingModalEl;
+const lightingClose = lightingCloseEl;
+const partGroups = partGroupsEl;
 const clipRange = clipRangeEl;
 const clipValue = clipValueEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
@@ -183,6 +213,9 @@ const viewer = new Viewer(container, {
     for (const li of Array.from(listView.children) as HTMLElement[]) {
       li.classList.toggle('active', li.dataset.partId === partId);
     }
+    for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
+      btn.classList.toggle('active', btn.dataset.partId === partId);
+    }
     renderDetails(partId);
     // share-хеш: #part=<id> в URL
     const url = partId
@@ -241,7 +274,16 @@ function loadExplodeSettings(): ExplodeSettings {
     const strength = Number.isFinite(parsed.strength)
       ? Math.min(Math.max(Number(parsed.strength), 0.25), 2)
       : DEFAULT_EXPLODE_SETTINGS.strength;
-    return { mode, strength };
+    const yawDeg = Number.isFinite(parsed.yawDeg)
+      ? Math.min(Math.max(Number(parsed.yawDeg), -180), 180)
+      : (DEFAULT_EXPLODE_SETTINGS.yawDeg ?? 0);
+    const spinDeg = Number.isFinite(parsed.spinDeg)
+      ? Math.min(Math.max(Number(parsed.spinDeg), 0), 360)
+      : (DEFAULT_EXPLODE_SETTINGS.spinDeg ?? 0);
+    const durationMs = Number.isFinite(parsed.durationMs)
+      ? Math.min(Math.max(Number(parsed.durationMs), 50), 5000)
+      : (DEFAULT_EXPLODE_SETTINGS.durationMs ?? 600);
+    return { mode, strength, yawDeg, spinDeg, durationMs };
   } catch {
     return { ...DEFAULT_EXPLODE_SETTINGS };
   }
@@ -277,19 +319,34 @@ function setupExplode(): void {
   explodeMode.value = saved.mode;
   explodeStrength.value = String(Math.round(saved.strength * 100));
   explodeStrengthValue.textContent = `${explodeStrength.value}%`;
+  explodeYaw.value = String(saved.yawDeg ?? 0);
+  explodeYawValue.textContent = `${explodeYaw.value}°`;
+  explodeSpin.value = String(saved.spinDeg ?? 0);
+  explodeSpinValue.textContent = `${explodeSpin.value}°`;
+  explodeDuration.value = String(saved.durationMs ?? 600);
+  explodeDurationValue.textContent = `${explodeDuration.value} мс`;
   viewer.setExplodeSettings(saved);
 
   const applyExplodeSettings = (): void => {
     const settings: ExplodeSettings = {
       mode: explodeMode.value as ExplodeMode,
       strength: Number(explodeStrength.value) / 100,
+      yawDeg: Number(explodeYaw.value),
+      spinDeg: Number(explodeSpin.value),
+      durationMs: Number(explodeDuration.value),
     };
     explodeStrengthValue.textContent = `${explodeStrength.value}%`;
+    explodeYawValue.textContent = `${explodeYaw.value}°`;
+    explodeSpinValue.textContent = `${explodeSpin.value}°`;
+    explodeDurationValue.textContent = `${explodeDuration.value} мс`;
     viewer.setExplodeSettings(settings);
     saveExplodeSettings(settings);
   };
   explodeMode.addEventListener('change', applyExplodeSettings);
   explodeStrength.addEventListener('input', applyExplodeSettings);
+  explodeYaw.addEventListener('input', applyExplodeSettings);
+  explodeSpin.addEventListener('input', applyExplodeSettings);
+  explodeDuration.addEventListener('input', applyExplodeSettings);
 
   // экспорт текущего состояния взрыв-схемы в .glb (позиции мешей уже сдвинуты)
   explodeExport.addEventListener('click', () => {
@@ -432,6 +489,75 @@ function setupViewerToolbar(): void {
     viewer.setHotspotEditMode(on);
     btnEditHotspots.classList.toggle('active', on);
   });
+  btnLighting.addEventListener('click', () => {
+    if (!lightingModal.open) lightingModal.showModal();
+  });
+  lightingClose.addEventListener('click', () => lightingModal.close());
+}
+
+/** Группы быстрых кнопок деталей в правой панели (выше описания детали). */
+const PART_GROUPS: { title: string; buttons: { label: string; partId: string }[] }[] = [
+  {
+    title: 'Рулевая',
+    buttons: [
+      { label: 'Стойка', partId: 'stem' },
+      { label: 'Руль', partId: 'handlebar' },
+      { label: 'Демпфер', partId: 'damper' },
+      { label: 'Свет', partId: 'front_light' },
+    ],
+  },
+  {
+    title: 'Перед',
+    buttons: [
+      { label: 'Колесо', partId: 'front_wheel' },
+      { label: 'Крыло', partId: 'front_fender' },
+      { label: 'Аморт.', partId: 'front_suspension' },
+    ],
+  },
+  {
+    title: 'Дека',
+    buttons: [
+      { label: 'Дека', partId: 'deck' },
+      { label: 'Батарея', partId: 'battery_pack' },
+      { label: 'Контроллер', partId: 'controller' },
+    ],
+  },
+  {
+    title: 'Зад',
+    buttons: [
+      { label: 'Колесо', partId: 'rear_wheel' },
+      { label: 'Крыло', partId: 'rear_fender' },
+      { label: 'Аморт.', partId: 'rear_suspension' },
+    ],
+  },
+];
+
+function renderPartGroups(): void {
+  partGroups.textContent = '';
+  const registered = new Set(viewer.getRegisteredPartIds());
+  for (const group of PART_GROUPS) {
+    const buttons = group.buttons.filter((b) => registered.has(b.partId));
+    if (buttons.length === 0) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'part-group';
+    const title = document.createElement('span');
+    title.className = 'part-group-title';
+    title.textContent = group.title;
+    const row = document.createElement('div');
+    row.className = 'part-group-buttons';
+    for (const b of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'part-btn';
+      btn.dataset.testid = `part-btn-${b.partId}`;
+      btn.dataset.partId = b.partId;
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => viewer.selectPart(b.partId, { focus: true }));
+      row.appendChild(btn);
+    }
+    wrap.append(title, row);
+    partGroups.appendChild(wrap);
+  }
 }
 
 function setupClipping(): void {
@@ -724,6 +850,7 @@ async function handleModelUpload(file: File): Promise<void> {
     catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
     updateExplodeHint();
+    renderPartGroups();
     applyHashPart();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
@@ -785,6 +912,7 @@ function showMappingPanel(): void {
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
     updateExplodeHint();
+    renderPartGroups();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
       hideMappingPanel();
@@ -819,6 +947,7 @@ async function loadModel(): Promise<void> {
   resetExplode();
   resetClipping();
   updateExplodeHint();
+  renderPartGroups();
   applyHashPart();
 }
 

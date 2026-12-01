@@ -8,12 +8,12 @@
   <body>
     <div id="app">
       <aside id="parts-panel">
-        <h1>drm3Dscooter <span id="app-version" class="version" data-testid="app-version"></span></h1>
-        <p class="hint">Модели электросамокатов и их детали</p>
+        <h1>
+          drm3Dscooter
+          <span id="app-version" class="version" data-testid="app-version"></span>
+          <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)">⬆</button>
+        </h1>
         <div id="upload-block">
-          <button id="upload-model" type="button" data-testid="upload-model">
-            Загрузить свою модель (.glb / .fbx / .obj / .zip)
-          </button>
           <input id="model-file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.zip" hidden />
           <p id="upload-status" class="hint" data-testid="upload-status"></p>
         </div>
@@ -35,6 +35,12 @@
             </select>
             <label class="hint" for="explode-strength">Сила <span id="explode-strength-value" data-testid="explode-strength-value">100%</span></label>
             <input id="explode-strength" data-testid="explode-strength" type="range" min="25" max="200" value="100" />
+            <label class="hint" for="explode-yaw">Угол отлёта <span id="explode-yaw-value" data-testid="explode-yaw-value">0°</span></label>
+            <input id="explode-yaw" data-testid="explode-yaw" type="range" min="-90" max="90" value="0" />
+            <label class="hint" for="explode-spin">Поворот деталей <span id="explode-spin-value" data-testid="explode-spin-value">0°</span></label>
+            <input id="explode-spin" data-testid="explode-spin" type="range" min="0" max="120" value="0" />
+            <label class="hint" for="explode-duration">Скорость анимации <span id="explode-duration-value" data-testid="explode-duration-value">600 мс</span></label>
+            <input id="explode-duration" data-testid="explode-duration" type="range" min="100" max="2000" step="50" value="600" />
           </div>
           <button id="explode-export" type="button" data-testid="explode-export">Экспорт взрыва (.glb)</button>
         </div>
@@ -42,12 +48,6 @@
           <label class="hint" for="clip-range">Сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
           <input id="clip-range" data-testid="clip-range" type="range" min="0" max="100" value="0" />
         </div>
-        <div id="lighting-block">
-          <p class="hint">Освещение</p>
-          <div class="lighting-row">
-            <label for="light-key">Основной свет</label>
-            <input id="light-key" data-testid="light-key" type="range" min="0" max="400" value="260" />
-          </div>
           <div class="lighting-row">
             <label for="light-fill">Заполняющий</label>
             <input id="light-fill" data-testid="light-fill" type="range" min="0" max="200" value="90" />
@@ -82,6 +82,7 @@
       </aside>
       <main id="viewer-container" data-testid="viewer">
         <div id="viewer-toolbar">
+          <button id="btn-lighting" type="button" data-testid="btn-lighting" title="Освещение">💡</button>
           <button id="btn-snapshot" type="button" data-testid="btn-snapshot" title="Снимок PNG (S)">📷 Снимок</button>
           <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" title="Сбросить камеру (R)">🎯 Камера</button>
           <button id="btn-rotate" type="button" data-testid="btn-rotate" title="Автовращение">🔄 Вращение</button>
@@ -91,9 +92,22 @@
         </div>
       </main>
       <section id="part-details" data-testid="part-details">
+        <div id="part-groups" data-testid="part-groups"></div>
         <p class="hint">Выберите деталь в списке или кликните по ней на модели</p>
       </section>
     </div>
+    <dialog id="lighting-modal" data-testid="lighting-modal">
+      <div class="modal-head">
+        <p class="hint">Освещение</p>
+        <button id="lighting-close" type="button" data-testid="lighting-close" title="Закрыть">✕</button>
+      </div>
+      <div id="lighting-block">
+        <p class="hint">Освещение</p>
+        <div class="lighting-row">
+          <label for="light-key">Основной свет</label>
+          <input id="light-key" data-testid="light-key" type="range" min="0" max="400" value="260" />
+        </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

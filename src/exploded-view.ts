@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+
 /** Базовая дистанция разведения деталей при factor = 1 (в единицах сцены, модель нормирована до ~1.6 м). */
 export const EXPLODED_SPREAD = 0.55;
 
@@ -11,9 +13,21 @@ export interface ExplodeSettings {
   mode: ExplodeMode;
   /** Множитель силы разведения (1 = 100%). */
   strength: number;
+  /** Угол отлёта: поворот вектора разведения вокруг оси Y (градусы, 0 = от центра). */
+  yawDeg?: number;
+  /** Поворот деталей при разлёте вокруг их центра (градусы при factor=1). */
+  spinDeg?: number;
+  /** Длительность анимации разведения (мс). */
+  durationMs?: number;
 }
 
-export const DEFAULT_EXPLODE_SETTINGS: ExplodeSettings = { mode: 'radial', strength: 1 };
+export const DEFAULT_EXPLODE_SETTINGS: ExplodeSettings = {
+  mode: 'radial',
+  strength: 1,
+  yawDeg: 0,
+  spinDeg: 0,
+  durationMs: 600,
+};
 
 /**
  * Вектор смещения детали при взрыв-схеме:
@@ -29,10 +43,14 @@ export function computeExplodeOffset(
   settings: ExplodeSettings = DEFAULT_EXPLODE_SETTINGS,
 ): THREE.Vector3 {
   const clamped = Math.min(Math.max(factor, 0), 1);
-  const strength = Number.isFinite(settings.strength)
-    ? Math.min(Math.max(settings.strength, 0), 4)
+  const rawStrength = settings.strength;
+  const strength = Number.isFinite(rawStrength)
+    ? Math.min(Math.max(rawStrength as number, 0), 4)
     : 1;
   const delta = partCenter.clone().sub(modelCenter);
+  // угол отлёта: поворачиваем вектор от центра вокруг Y на yawDeg
+  const yaw = ((settings.yawDeg ?? 0) * Math.PI) / 180;
+  if (yaw !== 0) delta.applyAxisAngle(UP_AXIS, yaw);
   if (settings.mode === 'proportional') {
     // без нормализации: половина размера модели ~ 0.8, поэтому коэффициент 1.2 для сопоставимости с radial
     return delta.multiplyScalar(clamped * 1.2 * strength);

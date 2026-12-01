@@ -77,6 +77,11 @@ export const PART_ALIASES: Record<string, string[]> = {
   ],
   front_light: ['frontlight', 'headlight', 'blinker', 'headlamp', 'фара', 'lamp', 'led', 'light'],
   rear_fender: ['rearfender', 'fender', 'mudguard', 'rearlight', 'redlight', 'red', 'backlight', 'крыло'],
+  damper: ['damper', 'dampfer', 'steeringdamper', 'демпфер', 'демпферруля'],
+  controller: ['controller', 'control', 'esc', 'контроллер', 'плата'],
+  front_fender: ['frontfender', 'frontmudguard', 'переднеекрыло', 'переднийщиток'],
+  front_suspension: ['frontsuspension', 'frontshock', 'амортизатор', 'передняявилка', 'подвеска'],
+  rear_suspension: ['rearsuspension', 'rearshock', 'shock', 'заднийамортизатор', 'задняяподвеска'],
 };
 
 /** Пробует имена по очереди (меш, его родители, материал) и возвращает первую найденную деталь. */
@@ -184,5 +189,37 @@ export const demoCatalog: PartsCatalog = {
     name: 'Заднее крыло',
     description: 'Крыло над задним колесом: закрывает от брызг и защищает одежду от грязи.',
     articul: 'SC-FND-01',
+  },
+  damper: {
+    id: 'damper',
+    name: 'Демпфер',
+    description: 'Рулевой демпфер гасит рывки руля на неровностях и стабилизирует курс.',
+    articul: 'SC-DMP-01',
+  },
+  controller: {
+    id: 'controller',
+    name: 'Контроллер',
+    description: 'ESC-плата в деке: управляет мотором, рекуперацией и защитами.',
+    articul: 'SC-ESC-01',
+  },
+  front_fender: {
+    id: 'front_fender',
+    name: 'Переднее крыло',
+    description: 'Крыло над передним колесом: защита от брызг и песка.',
+    articul: 'SC-FND-F01',
+  },
+  front_suspension: {
+    id: 'front_suspension',
+    name: 'Передний амортизатор',
+    description: 'Передняя подвеска в вилке: сглаживает неровности асфальта.',
+    articul: 'SC-SUS-F01',
+    specs: { 'Ход': '~30 мм' },
+  },
+  rear_suspension: {
+    id: 'rear_suspension',
+    name: 'Задний амортизатор',
+    description: 'Задняя подвеска: комфорт и сцепление на ямах.',
+    articul: 'SC-SUS-R01',
+    specs: { 'Ход': '~25 мм' },
   },
 };

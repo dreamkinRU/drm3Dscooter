@@ -542,6 +542,9 @@ export class Viewer {
       if (!mesh.userData.basePosition) {
         mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
       }
+      if (!mesh.userData.baseRotation) {
+        mesh.userData.baseRotation = (mesh.rotation as THREE.Euler).clone();
+      }
       if (!mesh.userData.baseCenter) {
         mesh.userData.baseCenter = tightMeshBox(mesh).getCenter(new THREE.Vector3());
       }
@@ -609,7 +612,8 @@ export class Viewer {
   }
 
   private advanceExplosion(now: number): void {
-    const t = smoothstep((now - this.explodedStart) / 600);
+    const duration = Math.max(50, this.explodeSettings.durationMs || 600);
+    const t = smoothstep((now - this.explodedStart) / duration);
     this.exploded = this.explodedFrom + (this.explodedTarget - this.explodedFrom) * t;
     if (t >= 1) this.exploded = this.explodedTarget;
     this.applyExploded();
@@ -627,6 +631,12 @@ export class Viewer {
       next.mode = 'radial';
     }
     if (!Number.isFinite(next.strength)) next.strength = DEFAULT_EXPLODE_SETTINGS.strength;
+    next.yawDeg = Math.min(Math.max(next.yawDeg ?? DEFAULT_EXPLODE_SETTINGS.yawDeg ?? 0, -180), 180);
+    next.spinDeg = Math.min(Math.max(next.spinDeg ?? DEFAULT_EXPLODE_SETTINGS.spinDeg ?? 0, 0), 360);
+    next.durationMs = Math.min(
+      Math.max(next.durationMs ?? DEFAULT_EXPLODE_SETTINGS.durationMs ?? 600, 50),
+      5000,
+    );
     this.explodeSettings = next;
     this.applyExploded();
     this.requestRender();
@@ -763,6 +773,11 @@ export class Viewer {
       const offset = computeExplodeOffset(center, this.modelCenter, this.exploded, this.explodeSettings);
       const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
       if (base) mesh.position.copy(base).add(offset);
+      const baseRot = mesh.userData.baseRotation as THREE.Euler | undefined;
+      if (baseRot) {
+        const spin = ((this.explodeSettings.spinDeg ?? 0) * Math.PI) / 180 * this.exploded;
+        mesh.rotation.set(baseRot.x + spin, baseRot.y + spin, baseRot.z + spin);
+      }
     }
     for (const part of this.parts.values()) {
       const offset = computeExplodeOffset(

@@ -50,7 +50,11 @@ describe('computeExplodeOffset: режимы и сила', () => {
   it('по умолчанию (без настроек) — radial, как раньше', () => {
     const offset = computeExplodeOffset(new THREE.Vector3(1, 0.5, 0), modelCenter, 1);
     expect(offset.length()).toBeCloseTo(EXPLODED_SPREAD, 5);
-    expect(DEFAULT_EXPLODE_SETTINGS).toEqual({ mode: 'radial', strength: 1 });
+    expect(DEFAULT_EXPLODE_SETTINGS.mode).toBe('radial');
+    expect(DEFAULT_EXPLODE_SETTINGS.strength).toBe(1);
+    expect(DEFAULT_EXPLODE_SETTINGS.yawDeg).toBe(0);
+    expect(DEFAULT_EXPLODE_SETTINGS.spinDeg).toBe(0);
+    expect(DEFAULT_EXPLODE_SETTINGS.durationMs).toBe(600);
   });
 
   it('vertical: выше центра — вверх по Y, ниже — вниз, X/Z = 0', () => {
@@ -107,5 +111,27 @@ describe('computeExplodeOffset: режимы и сила', () => {
     expect(
       computeExplodeOffset(c, modelCenter, -1, { mode: 'proportional', strength: 1 }).length(),
     ).toBe(0);
+  });
+});
+
+describe('computeExplodeOffset: угол отлёта (yawDeg)', () => {
+  const modelCenter = new THREE.Vector3(0, 0.5, 0);
+
+  it('yawDeg=90 поворачивает направление отлёта вокруг Y: +X -> -Z', () => {
+    const offset = computeExplodeOffset(new THREE.Vector3(1, 0.5, 0), modelCenter, 1, {
+      mode: 'radial',
+      strength: 1,
+      yawDeg: 90,
+    });
+    expect(offset.x).toBeCloseTo(0, 5);
+    expect(offset.z).toBeCloseTo(-EXPLODED_SPREAD, 5);
+    expect(offset.length()).toBeCloseTo(EXPLODED_SPREAD, 5);
+  });
+
+  it('yawDeg=0 — как раньше (без поворота)', () => {
+    const a = computeExplodeOffset(new THREE.Vector3(1, 0.5, 0), modelCenter, 1, { mode: 'radial', strength: 1, yawDeg: 0 });
+    const b = computeExplodeOffset(new THREE.Vector3(1, 0.5, 0), modelCenter, 1);
+    expect(a.x).toBeCloseTo(b.x, 6);
+    expect(a.z).toBeCloseTo(b.z, 6);
   });
 });
