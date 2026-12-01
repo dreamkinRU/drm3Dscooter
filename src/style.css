@@ -183,6 +183,39 @@ body {
   font-size: 11px;
 }
 
+.explode-settings {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.explode-settings .hint {
+  margin: 4px 0 0;
+}
+
+.explode-settings select {
+  width: 100%;
+  background: var(--bg-raise);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+#explode-strength {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#explode-strength-value {
+  float: right;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+}
+
 #clip-block {
   margin: 0 0 18px;
 }
@@ -298,17 +331,28 @@ body {
   gap: 8px;
   max-height: 220px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .catalog-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  row-gap: 6px;
   min-width: 0;
   padding: 6px;
   border-radius: 10px;
   background: var(--bg-raise);
   border: 1px solid transparent;
+}
+
+.catalog-actions {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .catalog-thumb {
@@ -339,9 +383,14 @@ body {
 .catalog-name {
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .catalog-size {

@@ -14,6 +14,11 @@ import {
 import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
+import {
+  DEFAULT_EXPLODE_SETTINGS,
+  type ExplodeMode,
+  type ExplodeSettings,
+} from './exploded-view';
 
 const container = document.querySelector<HTMLElement>('#viewer-container');
 const listEl = document.querySelector<HTMLUListElement>('#parts-list');
@@ -27,6 +32,9 @@ const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
+const explodeModeEl = document.querySelector<HTMLSelectElement>('#explode-mode');
+const explodeStrengthEl = document.querySelector<HTMLInputElement>('#explode-strength');
+const explodeStrengthValueEl = document.querySelector<HTMLElement>('#explode-strength-value');
 const clipRangeEl = document.querySelector<HTMLInputElement>('#clip-range');
 const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
@@ -61,6 +69,9 @@ if (
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
+  !explodeModeEl ||
+  !explodeStrengthEl ||
+  !explodeStrengthValueEl ||
   !clipRangeEl ||
   !clipValueEl ||
   !appVersionEl ||
@@ -78,7 +89,7 @@ if (
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
-      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version, ' +
+      '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #explode-mode, #explode-strength, #app-version, ' +
       '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset), ' +
       '#catalog-block (#catalog-save, #catalog-list, #catalog-clear, #catalog-total), ' +
       '#parts-filter, #viewer-toolbar (#btn-snapshot, #btn-reset-camera, #btn-rotate, #btn-labels)',
@@ -98,6 +109,9 @@ const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
+const explodeMode = explodeModeEl;
+const explodeStrength = explodeStrengthEl;
+const explodeStrengthValue = explodeStrengthValueEl;
 const clipRange = clipRangeEl;
 const clipValue = clipValueEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
@@ -144,6 +158,33 @@ const viewer = new Viewer(container, {
 (window as unknown as { __viewer: Viewer }).__viewer = viewer;
 
 const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
+const EXPLODE_STORAGE_KEY = 'drm3dscooter.explode';
+
+function loadExplodeSettings(): ExplodeSettings {
+  try {
+    const raw = localStorage.getItem(EXPLODE_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_EXPLODE_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<ExplodeSettings>;
+    const mode: ExplodeMode =
+      parsed.mode === 'radial' || parsed.mode === 'proportional' || parsed.mode === 'vertical'
+        ? parsed.mode
+        : DEFAULT_EXPLODE_SETTINGS.mode;
+    const strength = Number.isFinite(parsed.strength)
+      ? Math.min(Math.max(Number(parsed.strength), 0.25), 2)
+      : DEFAULT_EXPLODE_SETTINGS.strength;
+    return { mode, strength };
+  } catch {
+    return { ...DEFAULT_EXPLODE_SETTINGS };
+  }
+}
+
+function saveExplodeSettings(settings: ExplodeSettings): void {
+  try {
+    localStorage.setItem(EXPLODE_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
+  }
+}
 
 buildPartsList();
 setupUpload();
@@ -160,6 +201,25 @@ function setupExplode(): void {
     explodeValue.textContent = `${explodeRange.value}%`;
     viewer.setExploded(Number(explodeRange.value) / 100);
   });
+
+  // панель ручных настроек взрыв-схемы: режим направления + сила, с сохранением в localStorage
+  const saved = loadExplodeSettings();
+  explodeMode.value = saved.mode;
+  explodeStrength.value = String(Math.round(saved.strength * 100));
+  explodeStrengthValue.textContent = `${explodeStrength.value}%`;
+  viewer.setExplodeSettings(saved);
+
+  const applyExplodeSettings = (): void => {
+    const settings: ExplodeSettings = {
+      mode: explodeMode.value as ExplodeMode,
+      strength: Number(explodeStrength.value) / 100,
+    };
+    explodeStrengthValue.textContent = `${explodeStrength.value}%`;
+    viewer.setExplodeSettings(settings);
+    saveExplodeSettings(settings);
+  };
+  explodeMode.addEventListener('change', applyExplodeSettings);
+  explodeStrength.addEventListener('input', applyExplodeSettings);
 }
 
 /** Подсказка под слайдером: сколько деталей распознано (иначе разъедутся отдельные меши). */
@@ -443,7 +503,10 @@ async function renderCatalog(): Promise<void> {
     del.className = 'catalog-del';
     del.dataset.testid = 'catalog-delete';
     del.textContent = '✕';
-    li.append(meta, open, download, edit, del);
+    const actions = document.createElement('div');
+    actions.className = 'catalog-actions';
+    actions.append(open, download, edit, del);
+    li.append(meta, actions);
     catalogList.appendChild(li);
   }
 }

@@ -12,7 +12,12 @@ import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { resolvePartFromNames, type PartsCatalog } from './parts';
 import { computeFocusPose, FLIGHT_DURATION_MS, smoothstep } from './camera-flight';
 import { detectModelFormat } from './model-format';
-import { computeExplodeOffset } from './exploded-view';
+import {
+  computeExplodeOffset,
+  DEFAULT_EXPLODE_SETTINGS,
+  type ExplodeMode,
+  type ExplodeSettings,
+} from './exploded-view';
 import { createKTX2Loader } from './ktx2';
 import {
   buildResourceLookup,
@@ -134,6 +139,7 @@ export class Viewer {
   private explodedTarget = 0;
   private explodedFrom = 0;
   private explodedStart = 0;
+  private explodeSettings: ExplodeSettings = { ...DEFAULT_EXPLODE_SETTINGS };
   private readonly modelCenter = new THREE.Vector3();
   private readonly modelBox = new THREE.Box3();
   private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -592,6 +598,27 @@ export class Viewer {
     return this.exploded;
   }
 
+  /** Ручные настройки взрыв-схемы: режим направления и множитель силы (применяются сразу). */
+  setExplodeSettings(settings: Partial<ExplodeSettings>): void {
+    const next: ExplodeSettings = { ...this.explodeSettings, ...settings };
+    if (next.mode !== 'radial' && next.mode !== 'proportional' && next.mode !== 'vertical') {
+      next.mode = 'radial';
+    }
+    if (!Number.isFinite(next.strength)) next.strength = DEFAULT_EXPLODE_SETTINGS.strength;
+    this.explodeSettings = next;
+    this.applyExploded();
+    this.requestRender();
+  }
+
+  getExplodeSettings(): ExplodeSettings {
+    return { ...this.explodeSettings };
+  }
+
+  /** Текущий утверждённый режим взрыв-схемы (для UI/tests). */
+  getExplodeMode(): ExplodeMode {
+    return this.explodeSettings.mode;
+  }
+
   /**
    * Сечение модели горизонтальной плоскостью сверху вниз: t=0 — выключено,
    * t=1 — отрезана вся модель. Глобальная clipping-плоскость режет все материалы.
@@ -621,12 +648,17 @@ export class Viewer {
         ? part.baseCenter
         : (mesh.userData.baseCenter as THREE.Vector3 | undefined);
       if (!center) continue;
-      const offset = computeExplodeOffset(center, this.modelCenter, this.exploded);
+      const offset = computeExplodeOffset(center, this.modelCenter, this.exploded, this.explodeSettings);
       const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
       if (base) mesh.position.copy(base).add(offset);
     }
     for (const part of this.parts.values()) {
-      const offset = computeExplodeOffset(part.baseCenter, this.modelCenter, this.exploded);
+      const offset = computeExplodeOffset(
+        part.baseCenter,
+        this.modelCenter,
+        this.exploded,
+        this.explodeSettings,
+      );
       // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода вершин каждый кадр
       part.bbox.min.copy(part.baseBBox.min).add(offset);
       part.bbox.max.copy(part.baseBBox.max).add(offset);

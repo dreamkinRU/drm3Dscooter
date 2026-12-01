@@ -77,6 +77,36 @@ test('взрыв-схема: слайдер разводит детали, хо�
   await expect.poll(async () => dist(await readXY(), before), { timeout: 15000 }).toBeLessThan(1);
 });
 
+test('настройки взрыв-схемы: режим направления и сила применяются и сохраняются в localStorage', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.getByTestId('explode-mode').selectOption('vertical');
+  await page.getByTestId('explode-strength').fill('150');
+  const settings = await page.evaluate(() =>
+    (window as unknown as { __viewer: { getExplodeSettings(): unknown } }).__viewer.getExplodeSettings(),
+  );
+  expect(settings).toEqual({ mode: 'vertical', strength: 1.5 });
+  await expect(page.getByTestId('explode-strength-value')).toHaveText('150%');
+
+  // vertical-режим: хотспот руля (выше центра модели) при взрыве уходит вверх по экрану (y уменьшается)
+  const handlebar = page.locator('.hotspot', { hasText: 'Руль' });
+  const readY = async () => {
+    const t = await handlebar.evaluate((el) => el.style.transform);
+    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(t);
+    return m ? parseFloat(m[2]) : null;
+  };
+  await expect.poll(async () => await readY()).not.toBeNull();
+  const before = (await readY()) as number;
+  await page.getByTestId('explode-range').fill('100');
+  await expect
+    .poll(async () => (await readY()) as number, { timeout: 15000 })
+    .toBeLessThan(before - 5);
+
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.explode'));
+  expect(JSON.parse(stored ?? '{}')).toEqual({ mode: 'vertical', strength: 1.5 });
+});
+
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
   const wasm = await page.request.get('vendor/basis/basis_transcoder.wasm');
   expect(wasm.ok()).toBe(true);

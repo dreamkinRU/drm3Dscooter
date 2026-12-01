@@ -367,6 +367,39 @@ test('каталог: сохранение модели с конвертаци�
   await expect(list.locator('.catalog-empty')).toBeVisible();
 });
 
+test('каталог: длинное название модели переносится на строки без горизонтального скролла', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const longName = 'очень-длинное-название-электросамоката-xiaomi-pro-4-ultra-max-2025.glb';
+  await page.locator('#model-file-input').setInputFiles({
+    name: longName,
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('Deck'),
+  });
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
+  await page.getByTestId('catalog-save').click();
+  const list = page.getByTestId('catalog-list');
+  await expect(list.locator('.catalog-row')).toHaveCount(1);
+  await expect(list.locator('.catalog-name')).toContainText('электросамоката');
+
+  const scrolls = await page.evaluate(() => {
+    const pick = (el: Element | null) => (el ? el.scrollWidth - el.clientWidth : -1);
+    return {
+      list: pick(document.querySelector('#catalog-list')),
+      row: pick(document.querySelector('.catalog-row')),
+      name: pick(document.querySelector('.catalog-name')),
+      doc: document.scrollingElement ? document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth : -1,
+    };
+  });
+  expect(scrolls.list).toBeLessThanOrEqual(0);
+  expect(scrolls.row).toBeLessThanOrEqual(0);
+  expect(scrolls.name).toBeLessThanOrEqual(0);
+  expect(scrolls.doc).toBeLessThanOrEqual(0);
+
+  await list.locator('.catalog-del').click();
+  await expect(list.locator('.catalog-row')).toHaveCount(0);
+});
+
 test('каталог: переименование, скачивание файла, очистка всего, итоговый размер', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);

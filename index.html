@@ -26,6 +26,16 @@
           <label class="hint" for="explode-range">Взрыв-схема <span id="explode-value" data-testid="explode-value">0%</span></label>
           <input id="explode-range" data-testid="explode-range" type="range" min="0" max="100" value="0" />
           <p class="hint" id="explode-hint" data-testid="explode-hint"></p>
+          <div class="explode-settings">
+            <label class="hint" for="explode-mode">Направление разведения</label>
+            <select id="explode-mode" data-testid="explode-mode">
+              <option value="radial">От центра модели</option>
+              <option value="proportional">По расстоянию от центра</option>
+              <option value="vertical">Вертикально (вверх/вниз)</option>
+            </select>
+            <label class="hint" for="explode-strength">Сила <span id="explode-strength-value" data-testid="explode-strength-value">100%</span></label>
+            <input id="explode-strength" data-testid="explode-strength" type="range" min="25" max="200" value="100" />
+          </div>
         </div>
         <div id="clip-block">
           <label class="hint" for="clip-range">Сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
