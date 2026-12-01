@@ -201,14 +201,17 @@ test('рулетка: 2 клика по модели дают замер в мм
     };
     const click = (x: number, y: number) =>
       canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
-    // сетка точек внутри bbox: как минимум две попадут по поверхности модели
-    for (const fx of [0.3, 0.5, 0.7]) {
-      for (const fy of [0.3, 0.5, 0.7]) {
-        const p = center.clone();
-        p.x += (fx - 0.5) * size.x;
-        p.y += (fy - 0.5) * size.y;
-        const [x, y] = toScreen(p);
-        click(x, y);
+    // плотная 3D-сетка внутри bbox: самокат «тонкий», но по деке/колёсам/рулю точно попадём
+    for (const fx of [0.15, 0.35, 0.5, 0.65, 0.85]) {
+      for (const fy of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        for (const fz of [0.2, 0.5, 0.8]) {
+          const p = center.clone();
+          p.x += (fx - 0.5) * size.x;
+          p.y += (fy - 0.5) * size.y;
+          p.z += (fz - 0.5) * size.z;
+          const [x, y] = toScreen(p);
+          click(x, y);
+        }
       }
     }
   });
