@@ -142,14 +142,12 @@ test('тулбар: автовращение, подписи, сброс кам�
   // автовращение включается/выключается
   const rotateBtn = page.getByTestId('btn-rotate');
   await rotateBtn.click();
-  await expect
-    .poll(async () => (window as unknown as { __viewer: { isAutoRotate(): boolean } }).__viewer.isAutoRotate())
-    .toBe(true);
+  const isRotating = () =>
+    page.evaluate(() => (window as unknown as { __viewer: { isAutoRotate(): boolean } }).__viewer.isAutoRotate());
+  await expect.poll(isRotating).toBe(true);
   await expect(rotateBtn).toHaveClass(/active/);
   await rotateBtn.click();
-  await expect
-    .poll(async () => (window as unknown as { __viewer: { isAutoRotate(): boolean } }).__viewer.isAutoRotate())
-    .toBe(false);
+  await expect.poll(isRotating).toBe(false);
 
   // подписи скрываются классом на контейнере
   await page.getByTestId('btn-labels').click();
