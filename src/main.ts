@@ -328,7 +328,7 @@ function applySavedModelSettings(): void {
     viewer.applyPartMapping(demoCatalog, savedMapping);
   }
   viewer.setPartExplodeOverrides(
-    loadModelMap<Record<string, { strength?: number }>>(EXPLODE_PARTS_STORAGE_KEY)[key] ?? {},
+    loadModelMap<Record<string, Partial<ExplodeSettings>>>(EXPLODE_PARTS_STORAGE_KEY)[key] ?? {},
   );
   viewer.setPartClipOverrides(loadModelMap<Record<string, number>>(CLIP_PARTS_STORAGE_KEY)[key] ?? {});
   applySavedAnchors();
@@ -374,6 +374,86 @@ function renderPartSettingsLists(): void {
     });
     rowE.append(nameE, rangeE, valE);
     explodeParts.appendChild(rowE);
+
+    // per-детальные параметры взрыва: режим, угол отлёта, поворот, длительность (issue #36)
+    const ov = explodeCur[partId] ?? {};
+    const globalEx = viewer.getExplodeSettings();
+    const extraE = document.createElement('div');
+    extraE.className = 'part-setting-extra';
+
+    const modeE = document.createElement('select');
+    modeE.dataset.testid = `explode-part-${partId}-mode`;
+    modeE.title = 'Режим разлёта детали';
+    for (const [value, label] of [
+      ['radial', 'Радиально'],
+      ['proportional', 'Пропорционально'],
+      ['vertical', 'Вертикально'],
+    ] as Array<[ExplodeMode, string]>) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = label;
+      modeE.appendChild(opt);
+    }
+    modeE.value = ov.mode ?? globalEx.mode;
+    modeE.addEventListener('change', () => {
+      viewer.setPartExplodeOverride(partId, { mode: modeE.value as ExplodeMode });
+      saveModelMap(EXPLODE_PARTS_STORAGE_KEY, viewer.getPartExplodeOverrides());
+    });
+    extraE.appendChild(modeE);
+
+    const mkRange = (
+      testid: string,
+      title: string,
+      min: number,
+      max: number,
+      step: number,
+      value: number,
+      fmt: (v: string) => string,
+      apply: (v: number) => void,
+    ): void => {
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = String(min);
+      range.max = String(max);
+      range.step = String(step);
+      range.dataset.testid = testid;
+      range.title = title;
+      range.value = String(value);
+      const val = document.createElement('span');
+      val.dataset.testid = `${testid}-val`;
+      val.textContent = fmt(range.value);
+      range.addEventListener('input', () => {
+        val.textContent = fmt(range.value);
+        apply(Number(range.value));
+        saveModelMap(EXPLODE_PARTS_STORAGE_KEY, viewer.getPartExplodeOverrides());
+      });
+      extraE.append(range, val);
+    };
+    mkRange(
+      `explode-part-${partId}-yaw`,
+      'Угол отлёта детали, градусы',
+      -90, 90, 1,
+      Math.round(ov.yawDeg ?? globalEx.yawDeg ?? 0),
+      (v) => `${v}°`,
+      (v) => viewer.setPartExplodeOverride(partId, { yawDeg: v }),
+    );
+    mkRange(
+      `explode-part-${partId}-spin`,
+      'Поворот детали при разлёте, градусы',
+      0, 120, 1,
+      Math.round(ov.spinDeg ?? globalEx.spinDeg ?? 0),
+      (v) => `${v}°`,
+      (v) => viewer.setPartExplodeOverride(partId, { spinDeg: v }),
+    );
+    mkRange(
+      `explode-part-${partId}-duration`,
+      'Длительность анимации детали, мс',
+      100, 2000, 50,
+      Math.round(ov.durationMs ?? globalEx.durationMs ?? 600),
+      (v) => `${v} мс`,
+      (v) => viewer.setPartExplodeOverride(partId, { durationMs: v }),
+    );
+    explodeParts.appendChild(extraE);
 
     const rowC = document.createElement('label');
     rowC.className = 'part-setting-row';

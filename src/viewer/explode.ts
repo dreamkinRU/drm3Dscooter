@@ -29,8 +29,30 @@ export function mergeExplodeSettings(
   base: ExplodeSettings,
   override: PartExplodeOverride | undefined,
 ): ExplodeSettings {
-  if (!override || !Number.isFinite(override.strength)) return base;
-  return { ...base, strength: base.strength * (override.strength ?? 1) };
+  if (!override) return base;
+  const out: ExplodeSettings = { ...base };
+  let changed = false;
+  if (Number.isFinite(override.strength)) {
+    out.strength = base.strength * (override.strength as number);
+    changed = true;
+  }
+  if (override.mode === 'radial' || override.mode === 'proportional' || override.mode === 'vertical') {
+    out.mode = override.mode;
+    changed = true;
+  }
+  if (Number.isFinite(override.yawDeg)) {
+    out.yawDeg = override.yawDeg;
+    changed = true;
+  }
+  if (Number.isFinite(override.spinDeg)) {
+    out.spinDeg = override.spinDeg;
+    changed = true;
+  }
+  if (Number.isFinite(override.durationMs)) {
+    out.durationMs = override.durationMs;
+    changed = true;
+  }
+  return changed ? normalizeExplodeSettings(out) : base;
 }
 
 /** Взрыв-схема: плавное разведение деталей (0..1) и per-part override силы. */
@@ -54,7 +76,7 @@ export class ExplodeModule {
     const t = smoothstep((now - s.explodedStart) / duration);
     s.exploded = s.explodedFrom + (s.explodedTarget - s.explodedFrom) * t;
     if (t >= 1) s.exploded = s.explodedTarget;
-    this.applyExploded();
+    this.applyExploded(now);
     this.v.requestRender();
   }
 
@@ -81,7 +103,7 @@ export class ExplodeModule {
   }
 
   /** Разводит все меши от центра модели на exploded * EXPLODED_SPREAD и обновляет хотспоты. */
-  applyExploded(): void {
+  applyExploded(now: number = performance.now()): void {
     const s = this.v.state;
     // двигаем ВСЕ меши: детали целиком (если распознаны) и каждый нераспознанный меш сам по себе
     for (const mesh of s.allMeshes) {
@@ -91,23 +113,26 @@ export class ExplodeModule {
         ? part.baseCenter
         : (mesh.userData.baseCenter as THREE.Vector3 | undefined);
       if (!center) continue;
-      const offset = computeExplodeOffset(center, s.modelCenter, s.exploded, this.effectiveExplodeSettings(partId));
+      const eff = this.effectiveExplodeSettings(partId);
+      const factor = this.factorFor(partId, now);
+      const offset = computeExplodeOffset(center, s.modelCenter, factor, eff);
       const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
       if (base) mesh.position.copy(base).add(offset);
       const baseRot = mesh.userData.baseRotation as THREE.Euler | undefined;
       if (baseRot) {
-        const spin = ((s.explodeSettings.spinDeg ?? 0) * Math.PI) / 180 * s.exploded;
+        const spin = ((eff.spinDeg ?? 0) * Math.PI) / 180 * factor;
         mesh.rotation.set(baseRot.x + spin, baseRot.y + spin, baseRot.z + spin);
       }
     }
     for (const [partId, part] of s.parts) {
+      const eff = this.effectiveExplodeSettings(partId);
       const offset = computeExplodeOffset(
         part.baseCenter,
         s.modelCenter,
-        s.exploded,
-        this.effectiveExplodeSettings(partId),
+        this.factorFor(partId, now),
+        eff,
       );
-      // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода każдого кадра
+      // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода каждого кадра
       part.bbox.min.copy(part.baseBBox.min).add(offset);
       part.bbox.max.copy(part.baseBBox.max).add(offset);
       part.center.copy(part.baseCenter).add(offset);
@@ -122,6 +147,16 @@ export class ExplodeModule {
     this.v.clip.applyClipPlanes();
   }
 
+  /** Per-детальный коэффициент анимации взрыва: у детали может быть своя длительность (durationMs). */
+  private factorFor(partId: string | undefined, now: number): number {
+    const s = this.v.state;
+    if (!partId) return s.exploded;
+    const eff = this.effectiveExplodeSettings(partId);
+    const globalDur = Math.max(50, s.explodeSettings.durationMs ?? 600);
+    const dur = Math.max(50, eff.durationMs ?? globalDur);
+    const t = smoothstep((now - s.explodedStart) / dur);
+    return s.explodedFrom + (s.explodedTarget - s.explodedFrom) * t;
+  }
   /** Общие настройки взрыва + per-детальный множитель силы. */
   private effectiveExplodeSettings(partId: string | undefined): ExplodeSettings {
     if (!partId) return this.v.state.explodeSettings;
@@ -131,7 +166,11 @@ export class ExplodeModule {
   setPartExplodeOverride(partId: string, patch: PartExplodeOverride): void {
     const s = this.v.state;
     const prev = s.partExplodeOverrides.get(partId) ?? {};
-    s.partExplodeOverrides.set(partId, { ...prev, ...patch });
+    const next: PartExplodeOverride = { ...prev };
+    for (const [k, val] of Object.entries(patch)) {
+      if (val !== undefined) (next as Record<string, unknown>)[k] = val;
+    }
+    s.partExplodeOverrides.set(partId, next);
     this.applyExploded();
     this.v.requestRender();
   }
@@ -146,7 +185,7 @@ export class ExplodeModule {
     const s = this.v.state;
     s.partExplodeOverrides.clear();
     for (const [k, v] of Object.entries(overrides)) {
-      if (v && Number.isFinite(v.strength)) s.partExplodeOverrides.set(k, { strength: v.strength });
+      if (v && Object.keys(v).length > 0) s.partExplodeOverrides.set(k, { ...v });
     }
     this.applyExploded();
     this.v.requestRender();

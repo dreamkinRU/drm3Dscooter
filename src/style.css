@@ -1232,6 +1232,39 @@ body {
   width: 100%;
 }
 
+/* per-детальные параметры взрыва (режим/угол/поворот/длительность) под основной строкой */
+.part-setting-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0 0 8px 10px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.part-setting-extra select {
+  flex: 1 1 100%;
+  background: rgba(13, 17, 24, 0.78);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.part-setting-extra input[type='range'] {
+  flex: 1 1 64px;
+  min-width: 56px;
+}
+
+.part-setting-extra span {
+  color: var(--accent-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .clip-lock-row {
   display: flex;
   align-items: center;

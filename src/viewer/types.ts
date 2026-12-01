@@ -3,10 +3,8 @@ import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { DEFAULT_EXPLODE_SETTINGS, type ExplodeSettings } from '../exploded-view';
 import type { ArSession } from '../ar-mode';
 
-/** Персональная настройка детали для взрыв-схемы. */
-export interface PartExplodeOverride {
-  strength?: number;
-}
+/** Персональная настройка детали для взрыв-схемы: любые поля ExplodeSettings (issue #36). */
+export type PartExplodeOverride = Partial<ExplodeSettings>;
 
 export interface RegisteredPart {
   meshes: THREE.Mesh[];

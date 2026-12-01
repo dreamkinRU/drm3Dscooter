@@ -53,3 +53,49 @@ describe('mergeExplodeSettings (per-part override)', () => {
     expect(base.strength).toBe(1);
   });
 });
+
+describe('mergeExplodeSettings: per-part режим/угол/поворот/длительность (#36)', () => {
+  it('валидные mode/yaw/spin/duration заменяют базовые, результат нормализуется', () => {
+    const merged = mergeExplodeSettings(DEFAULT_EXPLODE_SETTINGS, {
+      mode: 'vertical',
+      yawDeg: 999,
+      spinDeg: -10,
+      durationMs: 10,
+    });
+    expect(merged.mode).toBe('vertical');
+    expect(merged.yawDeg).toBe(180);
+    expect(merged.spinDeg).toBe(0);
+    expect(merged.durationMs).toBe(50);
+    expect(merged.strength).toBe(DEFAULT_EXPLODE_SETTINGS.strength);
+  });
+
+  it('невалидные поля override игнорируются, strength остаётся мультипликативным', () => {
+    const merged = mergeExplodeSettings(
+      { ...DEFAULT_EXPLODE_SETTINGS, strength: 2 },
+      { strength: 0.5, mode: 'bogus' as never, yawDeg: NaN, spinDeg: Infinity, durationMs: NaN },
+    );
+    expect(merged.strength).toBeCloseTo(1, 10);
+    expect(merged.mode).toBe(DEFAULT_EXPLODE_SETTINGS.mode);
+    expect(merged.yawDeg).toBe(DEFAULT_EXPLODE_SETTINGS.yawDeg);
+    expect(merged.spinDeg).toBe(DEFAULT_EXPLODE_SETTINGS.spinDeg);
+    expect(merged.durationMs).toBe(DEFAULT_EXPLODE_SETTINGS.durationMs);
+  });
+
+  it('частичный override затрагивает только свои поля и не мутирует base', () => {
+    const base: ExplodeSettings = {
+      mode: 'proportional',
+      strength: 1.5,
+      yawDeg: 10,
+      spinDeg: 20,
+      durationMs: 800,
+    };
+    const merged = mergeExplodeSettings(base, { durationMs: 1500, strength: 2 });
+    expect(merged.durationMs).toBe(1500);
+    expect(merged.strength).toBeCloseTo(3, 10);
+    expect(merged.mode).toBe('proportional');
+    expect(merged.yawDeg).toBe(10);
+    expect(merged.spinDeg).toBe(20);
+    expect(base.durationMs).toBe(800);
+    expect(base.strength).toBe(1.5);
+  });
+});
