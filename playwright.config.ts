@@ -5,6 +5,8 @@ export default defineConfig({
   timeout: 60_000,
   // ретраи в CI — только как страховка от единичных SwiftShader-флейков (основные причины убраны в самих тестах)
   retries: process.env.CI ? 1 : 0,
+  // В CI — 4 шарда по 1 воркеру (4 раннера × 4 vCPU, SwiftShader CPU-bound: лишние браузеры только тормозят)
+  workers: process.env.CI ? 1 : undefined,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
