@@ -49,6 +49,7 @@ test('toast: ошибка загрузки и успех показываютс�
     mimeType: 'model/gltf-binary',
     buffer: buildGlb('Deck'),
   });
+  await expect(page.getByTestId('upload-status')).toContainText('распознано деталей');
   await expect(page.locator('[data-testid="toast"]', { hasText: 'распознано деталь' }).first()).toBeVisible();
 });
 
