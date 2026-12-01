@@ -1,5 +1,15 @@
 import './style.css';
 import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
+import {
+  catalogId,
+  deleteModel,
+  formatBytes,
+  getModel,
+  glbNameFor,
+  listModels,
+  saveModel,
+  type CatalogEntry,
+} from './catalog';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
 
@@ -22,6 +32,8 @@ const lightingEls = {
   exposure: document.querySelector<HTMLInputElement>('#light-exposure'),
 };
 const lightingResetEl = document.querySelector<HTMLButtonElement>('#lighting-reset');
+const catalogSaveEl = document.querySelector<HTMLButtonElement>('#catalog-save');
+const catalogListEl = document.querySelector<HTMLUListElement>('#catalog-list');
 
 if (
   !container ||
@@ -36,12 +48,15 @@ if (
   !explodeRangeEl ||
   !appVersionEl ||
   !lightingResetEl ||
-  Object.values(lightingEls).some((el) => !el)
+  Object.values(lightingEls).some((el) => !el) ||
+  !catalogSaveEl ||
+  !catalogListEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
       '#upload-model, #model-file-input, #upload-status, #mapping-block, #mapping-list, #mapping-apply, #explode-range, #app-version, ' +
-      '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset)',
+      '#lighting-block (#light-key, #light-fill, #light-hemi, #light-ambient, #light-exposure, #lighting-reset), ' +
+      '#catalog-block (#catalog-save, #catalog-list)',
   );
 }
 
@@ -58,6 +73,8 @@ const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
 const lightingReset = lightingResetEl;
+const catalogSave = catalogSaveEl;
+const catalogList = catalogListEl;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -90,6 +107,7 @@ buildPartsList();
 setupUpload();
 setupExplode();
 setupLighting();
+setupCatalog();
 void loadModel();
 
 function setupExplode(): void {
@@ -144,6 +162,118 @@ function setupLighting(): void {
   });
 }
 
+function setupCatalog(): void {
+  catalogSave.addEventListener('click', () => {
+    void saveCurrentToCatalog();
+  });
+  catalogList.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>('.catalog-row');
+    if (!row?.dataset.id) return;
+    if (target.closest('.catalog-del')) {
+      void deleteModel(row.dataset.id).then(renderCatalog);
+    } else if (target.closest('.catalog-open')) {
+      void openFromCatalog(row.dataset.id);
+    }
+  });
+  void renderCatalog();
+}
+
+async function saveCurrentToCatalog(): Promise<void> {
+  if (!currentUploadedFile) return;
+  const file = currentUploadedFile;
+  setUploadStatus(`Сохраняю «${file.name}» в каталог…`, 'info');
+  try {
+    const thumb = viewer.captureThumbnail(160);
+    let blob: Blob = file;
+    let storedName = file.name;
+    let hasGlb = false;
+    try {
+      const glb = await viewer.exportGLB();
+      if (glb.size > 0) {
+        blob = glb;
+        storedName = glbNameFor(file.name);
+        hasGlb = true;
+      }
+    } catch {
+      // конвертация не удалась — сохраняем исходный файл как есть
+    }
+    await saveModel({
+      id: catalogId(),
+      name: file.name,
+      storedName,
+      hasGlb,
+      size: blob.size,
+      addedAt: Date.now(),
+      thumb,
+      blob,
+    });
+    await renderCatalog();
+    setUploadStatus(`Сохранено в каталог: ${file.name}${hasGlb ? ' (конвертировано в .glb)' : ''}`, 'ok');
+  } catch (error) {
+    const detail = error instanceof Error && error.message ? `: ${error.message}` : '';
+    setUploadStatus(`Не удалось сохранить в каталог${detail}`, 'error');
+  }
+}
+
+async function openFromCatalog(id: string): Promise<void> {
+  const record = await getModel(id);
+  if (!record) return;
+  await handleModelUpload(new File([record.blob], record.storedName, { type: record.blob.type }));
+}
+
+async function renderCatalog(): Promise<void> {
+  let entries: CatalogEntry[] = [];
+  try {
+    entries = await listModels();
+  } catch {
+    entries = [];
+  }
+  catalogList.textContent = '';
+  if (entries.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'catalog-empty';
+    li.textContent = 'Пока пусто — загрузите модель и нажмите «Сохранить»';
+    catalogList.appendChild(li);
+    return;
+  }
+  for (const entry of entries) {
+    const li = document.createElement('li');
+    li.className = 'catalog-row';
+    li.dataset.id = entry.id;
+    if (entry.thumb) {
+      const img = document.createElement('img');
+      img.className = 'catalog-thumb';
+      img.alt = '';
+      img.src = entry.thumb;
+      li.appendChild(img);
+    } else {
+      li.appendChild(document.createElement('span')).className = 'catalog-thumb-placeholder';
+    }
+    const meta = document.createElement('div');
+    meta.className = 'catalog-meta';
+    const name = document.createElement('span');
+    name.className = 'catalog-name';
+    name.textContent = entry.name;
+    const size = document.createElement('span');
+    size.className = 'catalog-size';
+    size.textContent = `${formatBytes(entry.size)}${entry.hasGlb ? ' · .glb' : ''}`;
+    meta.append(name, size);
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'catalog-open';
+    open.dataset.testid = 'catalog-open';
+    open.textContent = 'Открыть';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'catalog-del';
+    del.dataset.testid = 'catalog-delete';
+    del.textContent = '✕';
+    li.append(meta, open, del);
+    catalogList.appendChild(li);
+  }
+}
+
 function buildPartsList(): void {
   listView.textContent = '';
   const seen = new Set<string>();
@@ -168,9 +298,12 @@ function setupUpload(): void {
   });
 }
 
+let currentUploadedFile: File | null = null;
+
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
   resetExplode();
+  catalogSave.disabled = true;
   setUploadStatus(`Загружаю «${file.name}»…`, 'info');
   try {
     // таймаут: если парсинг завис (большой OBJ/FBX), показываем ошибку вместо "пустоты"
@@ -183,6 +316,8 @@ async function handleModelUpload(file: File): Promise<void> {
     viewer.registerParts(demoCatalog, model);
     attachHotspots();
     viewer.requestRender();
+    currentUploadedFile = file;
+    catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');

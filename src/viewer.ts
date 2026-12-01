@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
@@ -203,6 +204,47 @@ export class Viewer {
 
   getLighting(): LightingSettings {
     return { ...this.lighting };
+  }
+
+  /**
+   * Превью текущего кадра (для каталога моделей). Рендерим синхронно и сразу
+   * копируем в 2D-canvas — буфер валиден в рамках одной задачи.
+   */
+  captureThumbnail(maxSize = 160): string | null {
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    if (!src.width || !src.height) return null;
+    const scale = maxSize / Math.max(src.width, src.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(src.width * scale));
+    canvas.height = Math.max(1, Math.round(src.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  }
+
+  /**
+   * Экспорт текущей модели в .glb (binary) — для конвертации в каталоге.
+   * Перед экспортом сбрасываем взрыв-схему и позиции мешей в базовые.
+   */
+  async exportGLB(): Promise<Blob> {
+    if (!this.modelRoot) throw new Error('Нет загруженной модели');
+    const savedExploded = this.exploded;
+    const savedTarget = this.explodedTarget;
+    this.exploded = 0;
+    this.explodedTarget = 0;
+    this.applyExploded();
+    try {
+      const exporter = new GLTFExporter();
+      const buffer = (await exporter.parseAsync(this.modelRoot, { binary: true })) as ArrayBuffer;
+      return new Blob([buffer], { type: 'model/gltf-binary' });
+    } finally {
+      this.exploded = savedExploded;
+      this.explodedTarget = savedTarget;
+      this.applyExploded();
+      this.requestRender();
+    }
   }
 
   /** Добавляет объект в сцену и наводит камеру. */

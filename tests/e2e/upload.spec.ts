@@ -326,3 +326,43 @@ test('zip с тройной вложенностью (a.zip -> b.zip -> model.ob
   await expect(page.getByTestId('upload-status')).toContainText('распознано деталей — 1');
   await expect(page.locator('.hotspot')).toHaveText('Дека');
 });
+
+test('каталог: сохранение модели с конвертацией в .glb и превью, открытие после reload, удаление', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  const saveBtn = page.getByTestId('catalog-save');
+  await expect(saveBtn).toBeDisabled();
+
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'my-scooter.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('Deck'),
+  });
+  const status = page.getByTestId('upload-status');
+  await expect(status).toContainText('распознано деталей — 1');
+  await expect(saveBtn).toBeEnabled();
+
+  await saveBtn.click();
+  await expect(status).toContainText('Сохранено в каталог');
+  const list = page.getByTestId('catalog-list');
+  await expect(list.locator('.catalog-row')).toHaveCount(1);
+  await expect(list.locator('.catalog-name')).toContainText('my-scooter.glb');
+  await expect(list.locator('.catalog-size')).toContainText('.glb');
+  await expect(list.locator('.catalog-thumb')).toBeVisible();
+
+  // каталог переживает перезагрузку страницы
+  await page.reload();
+  await waitForModel(page);
+  await expect(list.locator('.catalog-row')).toHaveCount(1);
+
+  // открываем модель из каталога — она снова распознаётся
+  await list.locator('.catalog-open').click();
+  await expect(status).toContainText('распознано деталей — 1');
+  await expect(page.locator('.hotspot')).toHaveCount(1);
+
+  // удаление
+  await list.locator('.catalog-del').click();
+  await expect(list.locator('.catalog-row')).toHaveCount(0);
+  await expect(list.locator('.catalog-empty')).toBeVisible();
+});
