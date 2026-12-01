@@ -263,6 +263,10 @@ export class Viewer {
     return this.measure.getMeasurements();
   }
 
+  get modelBox(): THREE.Box3 {
+    return this.state.modelBox;
+  }
+
   clearMeasurements(): void {
     this.measure.clearMeasurements();
   }
