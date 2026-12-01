@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { PartsCatalog } from '../parts';
+import type { MeshSuggestInput } from '../mapping-suggest';
 import type { ExplodeMode, ExplodeSettings } from '../exploded-view';
 import { ArModule } from './ar';
 import { ClipModule } from './clip';
@@ -181,6 +182,10 @@ export class Viewer {
 
   getMeshList(): { index: number; name: string }[] {
     return this.parts.getMeshList();
+  }
+
+  getMeshSuggestInputs(): MeshSuggestInput[] {
+    return this.parts.getMeshSuggestInputs();
   }
 
   applyPartMapping(catalog: PartsCatalog, mapping: Record<number, string>): void {

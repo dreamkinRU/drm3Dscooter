@@ -13,6 +13,14 @@ import {
 } from './catalog';
 import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
+import {
+  AUTO_ACCEPT_THRESHOLD,
+  autoAcceptMapping,
+  recordNameStat,
+  suggestPart,
+  type NameStats,
+  type PartSuggestion,
+} from './mapping-suggest';
 import { buildPlaceholderScooter } from './placeholder-scooter';
 import {
   type ExplodeMode,
@@ -31,6 +39,10 @@ const uploadStatusEl = document.querySelector<HTMLElement>('#upload-status');
 const mappingBlockEl = document.querySelector<HTMLElement>('#mapping-block');
 const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
 const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
+const mappingFilterEl = document.querySelector<HTMLInputElement>('#mapping-filter');
+const mappingAcceptAutoEl = document.querySelector<HTMLButtonElement>('#mapping-accept-auto');
+const mappingUndoEl = document.querySelector<HTMLButtonElement>('#mapping-undo');
+const mappingCounterEl = document.querySelector<HTMLElement>('#mapping-counter');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
@@ -101,6 +113,10 @@ if (
   !mappingBlockEl ||
   !mappingListEl ||
   !mappingApplyEl ||
+  !mappingFilterEl ||
+  !mappingAcceptAutoEl ||
+  !mappingUndoEl ||
+  !mappingCounterEl ||
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
@@ -173,6 +189,10 @@ const uploadStatus = uploadStatusEl;
 const mappingBlock = mappingBlockEl;
 const mappingList = mappingListEl;
 const mappingApply = mappingApplyEl;
+const mappingFilter = mappingFilterEl;
+const mappingAcceptAuto = mappingAcceptAutoEl;
+const mappingUndo = mappingUndoEl;
+const mappingCounter = mappingCounterEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
@@ -244,6 +264,7 @@ window.addEventListener('unhandledrejection', (event) => {
 import { loadModelState, saveModelState, type ModelState } from './state';
 
 const MAPPING_STORAGE_KEY = 'drm3dscooter.mapping';
+const NAME_STATS_STORAGE_KEY = 'drm3dscooter.nameStats';
 const EXPLODE_PARTS_STORAGE_KEY = 'drm3dscooter.explodeParts';
 const CLIP_PARTS_STORAGE_KEY = 'drm3dscooter.clipParts';
 
@@ -266,6 +287,23 @@ function saveModelMap<T>(key: string, value: T): void {
     saveModelState(modelKey(), { explode: { parts: value as Record<string, Partial<ExplodeSettings>> } });
   } else if (key === CLIP_PARTS_STORAGE_KEY) {
     saveModelState(modelKey(), { clip: { parts: value as Record<string, number> } });
+  }
+}
+
+/** Глобальный словарь обучения «нормализованное имя меша -> partId» (не привязан к файлу модели). */
+function loadNameStats(): NameStats {
+  try {
+    return JSON.parse(localStorage.getItem(NAME_STATS_STORAGE_KEY) ?? '{}') as NameStats;
+  } catch {
+    return {};
+  }
+}
+
+function saveNameStats(stats: NameStats): void {
+  try {
+    localStorage.setItem(NAME_STATS_STORAGE_KEY, JSON.stringify(stats));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
   }
 }
 
@@ -1027,6 +1065,8 @@ async function handleModelUpload(file: File): Promise<void> {
     applyHashPart();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
+      // частичное распознавание — открываем редактор для оставшихся мешей
+      if (recognized < viewer.getMeshList().length) showMappingPanel();
     } else {
       const meshCount = viewer.getMeshList().length;
       const names = viewer.getMeshNames().slice(0, 6).join(', ');
@@ -1062,12 +1102,40 @@ function setLoading(on: boolean): void {
 function showMappingPanel(): void {
   accParts.open = true;
   mappingList.textContent = '';
+  mappingFilter.value = '';
+  const meshList = viewer.getMeshList();
+  const nameStats = loadNameStats();
+  const suggestions: (PartSuggestion | null)[] = viewer
+    .getMeshSuggestInputs()
+    .map((input) => suggestPart(demoCatalog, input, nameStats));
   const selects: HTMLSelectElement[] = [];
-  for (const mesh of viewer.getMeshList()) {
+  const rows: { row: HTMLElement; meshName: string }[] = [];
+  // Снапшот "до превью": значения до pre-fill suggestion-ами — baseline для undo после accept-auto.
+  const baseSnapshot: string[] = [];
+
+  function updateMappingCounter(): void {
+    const named = selects.filter((select) => select.value).length;
+    mappingCounter.textContent = `${named} из ${selects.length} назначено`;
+  }
+
+  meshList.forEach((mesh, i) => {
+    const suggestion = suggestions[i] ?? null;
     const row = document.createElement('label');
     row.className = 'mapping-row';
     const label = document.createElement('span');
     label.textContent = `#${mesh.index} ${mesh.name || '(без имени)'}`;
+    const badge = document.createElement('span');
+    badge.className = 'mapping-suggest-badge';
+    badge.dataset.testid = `mapping-suggest-${i}`;
+    if (suggestion) {
+      const pct = Math.round(suggestion.confidence * 100);
+      badge.classList.add(suggestion.confidence >= AUTO_ACCEPT_THRESHOLD ? 'high' : 'low');
+      badge.textContent = `авто ~${pct}%`;
+      badge.title = `источник: ${suggestion.source}`;
+    } else {
+      badge.classList.add('none');
+      badge.textContent = '—';
+    }
     const select = document.createElement('select');
     select.dataset.meshIndex = String(mesh.index);
     const empty = document.createElement('option');
@@ -1080,15 +1148,63 @@ function showMappingPanel(): void {
       option.textContent = part.name;
       select.appendChild(option);
     }
-    row.append(label, select);
+    baseSnapshot.push(select.value);
+    if (suggestion) select.value = suggestion.partId;
+    select.addEventListener('change', updateMappingCounter);
+    row.append(label, badge, select);
     mappingList.appendChild(row);
     selects.push(select);
-  }
+    rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
+  });
+
+  mappingFilter.oninput = () => {
+    const query = mappingFilter.value.trim().toLowerCase();
+    for (const { row, meshName } of rows) {
+      row.style.display = !query || meshName.includes(query) ? '' : 'none';
+    }
+  };
+
+  let lastAutoSnapshot: string[] | null = null;
+  mappingAcceptAuto.onclick = () => {
+    const auto = autoAcceptMapping(
+      selects.map((select, i) => ({
+        index: Number(select.dataset.meshIndex),
+        suggestion: suggestions[i] ?? null,
+      })),
+    );
+    for (const select of selects) {
+      const partId = auto[Number(select.dataset.meshIndex)];
+      if (partId) select.value = partId;
+    }
+    lastAutoSnapshot = baseSnapshot.slice();
+    mappingUndo.disabled = !lastAutoSnapshot.some((value, i) => value !== selects[i].value);
+    updateMappingCounter();
+  };
+  mappingUndo.onclick = () => {
+    const snapshot = lastAutoSnapshot;
+    if (!snapshot) return;
+    selects.forEach((select, i) => {
+      select.value = snapshot[i];
+    });
+    lastAutoSnapshot = null;
+    mappingUndo.disabled = true;
+    updateMappingCounter();
+  };
+  mappingUndo.disabled = true;
+  updateMappingCounter();
+
   mappingApply.onclick = () => {
     const mapping: Record<number, string> = {};
     for (const select of selects) {
       if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
     }
+    // обучение: ручная пара «имя меша -> деталь» уходит в глобальный словарь nameStats
+    let stats = loadNameStats();
+    for (const mesh of meshList) {
+      const partId = mapping[mesh.index];
+      if (partId && mesh.name) stats = recordNameStat(stats, mesh.name, partId);
+    }
+    saveNameStats(stats);
     viewer.applyPartMapping(demoCatalog, mapping);
     saveModelMap(MAPPING_STORAGE_KEY, mapping);
     attachHotspots();

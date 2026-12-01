@@ -66,6 +66,12 @@
             <button id="mapping-open" type="button" data-testid="mapping-open">Сопоставить меши вручную</button>
             <div id="mapping-block" hidden>
               <p class="hint">Детали не распознаны — сопоставьте меши вручную (сохраняется):</p>
+              <input id="mapping-filter" type="search" data-testid="mapping-filter" placeholder="Фильтр по имени меша…" />
+              <div class="mapping-toolbar">
+                <button id="mapping-accept-auto" type="button" data-testid="mapping-accept-auto">Принять все авто-предложения (≥60%)</button>
+                <button id="mapping-undo" type="button" data-testid="mapping-undo" disabled>Отменить</button>
+                <span id="mapping-counter" class="hint" data-testid="mapping-counter"></span>
+              </div>
               <div id="mapping-list"></div>
               <button id="mapping-apply" type="button" data-testid="mapping-apply">Применить</button>
             </div>

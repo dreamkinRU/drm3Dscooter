@@ -192,6 +192,72 @@ body {
   padding: 3px 6px;
 }
 
+#mapping-filter {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 8px;
+  background: var(--bg-raise);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.mapping-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.mapping-toolbar .hint {
+  margin: 0;
+}
+
+#mapping-accept-auto,
+#mapping-undo {
+  background: var(--bg-raise);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+#mapping-accept-auto:hover,
+#mapping-undo:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+#mapping-undo:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mapping-suggest-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mapping-suggest-badge.high {
+  background: rgba(63, 185, 80, 0.18);
+  color: var(--ok);
+}
+
+.mapping-suggest-badge.low {
+  background: rgba(210, 153, 34, 0.18);
+  color: var(--warning);
+}
+
+.mapping-suggest-badge.none {
+  color: var(--text-dim);
+}
+
 #explode-block {
   margin: 0 0 18px;
 }

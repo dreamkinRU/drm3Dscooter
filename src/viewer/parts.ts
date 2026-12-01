@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolvePartFromNames, type PartsCatalog } from '../parts';
 import { classifyPartByPosition } from '../part-position';
 import { tightMeshBox } from '../model-prepare';
+import type { MeshSuggestInput } from '../mapping-suggest';
 import type { RegisteredPart } from './types';
 import type { Viewer } from './index';
 
@@ -38,6 +39,43 @@ export class PartsModule {
       if (mesh.isMesh) list.push({ index: list.length, name: mesh.name });
     });
     return list;
+  }
+
+  /** Признаки мешей для авто-предложений редактора маппинга (имена + позиция + размер). */
+  getMeshSuggestInputs(): MeshSuggestInput[] {
+    const inputs: MeshSuggestInput[] = [];
+    const root = this.v.state.modelRoot;
+    if (!root) return inputs;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    });
+    root.updateMatrixWorld(true);
+    const modelBox = new THREE.Box3();
+    for (const mesh of meshes) modelBox.union(tightMeshBox(mesh));
+    const modelSize = modelBox.getSize(new THREE.Vector3());
+    const modelMax = Math.max(modelSize.x, modelSize.y, modelSize.z);
+    for (const mesh of meshes) {
+      const names: string[] = [];
+      let node: THREE.Object3D | null = mesh;
+      while (node) {
+        if (node.name) names.push(node.name);
+        node = node.parent;
+      }
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        if (material?.name) names.push(material.name);
+      }
+      const box = tightMeshBox(mesh);
+      const size = box.getSize(new THREE.Vector3());
+      inputs.push({
+        name: mesh.name,
+        extraNames: names.slice(1),
+        positionHint: modelBox.isEmpty() ? null : classifyPartByPosition(box, modelBox),
+        sizeShare: modelMax > 1e-6 ? Math.max(size.x, size.y, size.z) / modelMax : 0,
+      });
+    }
+    return inputs;
   }
 
   /**
