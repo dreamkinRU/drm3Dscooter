@@ -123,6 +123,9 @@ test('раздел «Освещение»: слайдеры меняют све�
 
   await page.getByTestId('light-key').fill('400');
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
+  const savedRaw = await page.evaluate(() => window.localStorage.getItem('drm3dscooter.lighting'));
+  console.log('SAVED LIGHTING:', savedRaw);
+  expect(savedRaw).not.toBeNull();
   await page.getByTestId('light-exposure').fill('50');
   await expect.poll(async () => (await getLighting()).exposure, { timeout: 5000 }).toBeCloseTo(0.5, 5);
 
