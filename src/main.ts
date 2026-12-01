@@ -17,22 +17,7 @@ import {
 import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
 import { buildPlaceholderScooter } from './placeholder-scooter';
-import {
-  CLIP_PARTS_STORAGE_KEY,
-  DEFAULT_MODEL_KEY,
-  EXPLODE_PARTS_STORAGE_KEY,
-  MAPPING_STORAGE_KEY,
-  loadAllAnchors,
-  loadExplodeSettings,
-  loadLighting,
-  loadModelMap,
-  loadNotes,
-  saveAnchorsForModel,
-  saveExplodeSettings,
-  saveLighting,
-  saveModelMap,
-  saveNote,
-} from './state';
+import { loadModelState, saveModelState, type ModelState, type PartNote } from './state';
 import { suggestPartId } from './mapping-suggest';
 import { type ExplodeMode, type ExplodeSettings } from './exploded-view';
 
@@ -500,20 +485,17 @@ window.addEventListener('unhandledrejection', (event) => {
 
 /** Применяет сохранённые ручные привязки меток для текущей модели. */
 function applySavedAnchors(): void {
-  viewer.setAnchorOverrides(loadAllAnchors()[modelKey()] ?? {});
+  viewer.setAnchorOverrides(loadModelState(modelKey()).anchors);
 }
 
 /** Применяет сохранённые для текущей модели ручные настройки: маппинг, взрыв и сечение по деталям, привязки названий. */
 function applySavedModelSettings(): void {
-  const key = modelKey();
-  const savedMapping = loadModelMap<Record<number, string>>(MAPPING_STORAGE_KEY)[key];
-  if (savedMapping && Object.keys(savedMapping).length > 0) {
-    viewer.applyPartMapping(demoCatalog, savedMapping);
+  const state = loadModelState(modelKey());
+  if (Object.keys(state.mapping).length > 0) {
+    viewer.applyPartMapping(demoCatalog, state.mapping);
   }
-  viewer.setPartExplodeOverrides(
-    loadModelMap<Record<string, { strength?: number }>>(EXPLODE_PARTS_STORAGE_KEY)[key] ?? {},
-  );
-  viewer.setPartClipOverrides(loadModelMap<Record<string, number>>(CLIP_PARTS_STORAGE_KEY)[key] ?? {});
+  viewer.setPartExplodeOverrides(state.explode.parts);
+  viewer.setPartClipOverrides(state.clip.parts);
   applySavedAnchors();
   renderPartSettingsLists();
 }
@@ -553,7 +535,7 @@ function renderPartSettingsLists(): void {
     rangeE.addEventListener('input', () => {
       valE.textContent = `${rangeE.value}%`;
       viewer.setPartExplodeOverride(partId, { strength: Number(rangeE.value) / 100 });
-      saveModelMap(EXPLODE_PARTS_STORAGE_KEY, modelKey(), viewer.getPartExplodeOverrides());
+      saveModelState(modelKey(), { explode: { parts: viewer.getPartExplodeOverrides() } });
     });
     rowE.append(nameE, rangeE, valE);
     explodeParts.appendChild(rowE);
@@ -575,7 +557,7 @@ function renderPartSettingsLists(): void {
     rangeC.addEventListener('input', () => {
       valC.textContent = `${rangeC.value}%`;
       viewer.setPartClipOverride(partId, Number(rangeC.value) / 100);
-      saveModelMap(CLIP_PARTS_STORAGE_KEY, modelKey(), viewer.getPartClipOverrides());
+      saveModelState(modelKey(), { clip: { parts: viewer.getPartClipOverrides() } });
     });
     rowC.append(nameC, rangeC, valC);
     clipParts.appendChild(rowC);
@@ -583,7 +565,7 @@ function renderPartSettingsLists(): void {
 }
 
 const viewer = new Viewer(container, {
-  onAnchorsChange: (anchors) => saveAnchorsForModel(modelKey(), anchors),
+  onAnchorsChange: (anchors) => saveModelState(modelKey(), { anchors }),
   onArStateChange: (active) => btnAr.classList.toggle('active', active),
   onPartSelect: (partId) => {
     for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
@@ -617,8 +599,31 @@ function applyLabelsMode(mode: LabelsMode): void {
 
 /** Ключ per-model настроек в localStorage (у дефолтной модели — DEFAULT_MODEL_KEY). */
 function modelKey(): string {
-  return currentUploadedFile?.name ?? DEFAULT_MODEL_KEY;
+  return currentUploadedFile?.name ?? 'scooter.glb';
 }
+
+function loadExplodeSettings(): ExplodeSettings {
+  return loadModelState(modelKey()).explode.global;
+}
+
+function saveExplodeSettings(settings: ExplodeSettings): void {
+  saveModelState(modelKey(), { explode: { global: settings } });
+}
+
+function loadNotes(): Record<string, PartNote> {
+  return loadModelState(modelKey()).notes;
+}
+
+function saveNoteFor(partId: string, note: PartNote): void {
+  const notes = loadNotes();
+  if (note.text || note.url) notes[partId] = note;
+  else delete notes[partId];
+  saveModelState(modelKey(), { notes });
+}
+
+// Module-level state объявлено ДО setup*-вызовов: modelKey() и load*Settings() читают эти переменные синхронно.
+let currentUploadedFile: File | null = null;
+let catalogEntriesCache: CatalogEntry[] = [];
 
 setupUpload();
 setupExplode();
@@ -744,7 +749,7 @@ function resetClipping(): void {
 }
 
 function setupLighting(): void {
-  const initial = loadLighting(DEFAULT_LIGHTING);
+  const initial = loadModelState(modelKey()).lighting;
   for (const [name, input] of Object.entries(lightInputs) as [keyof LightingSettings, HTMLInputElement][]) {
     input.value = String(Math.round(initial[name] * 100));
   }
@@ -753,7 +758,7 @@ function setupLighting(): void {
     input.addEventListener('input', () => {
       const next: LightingSettings = { ...viewer.getLighting(), [name]: Number(input.value) / 100 };
       viewer.setLighting(next);
-      saveLighting(next);
+      saveModelState(modelKey(), { lighting: next });
     });
   }
   lightingReset.addEventListener('click', () => {
@@ -762,7 +767,7 @@ function setupLighting(): void {
       input.value = String(Math.round(defaults[name] * 100));
     }
     viewer.setLighting(defaults);
-    saveLighting(defaults);
+    saveModelState(modelKey(), { lighting: defaults });
   });
 }
 
@@ -941,10 +946,12 @@ function setupClipping(): void {
   clipRange.addEventListener('input', () => {
     clipValue.textContent = `${clipRange.value}%`;
     viewer.setClipping(Number(clipRange.value) / 100);
+    saveModelState(modelKey(), { clip: { global: viewer.getClipping() } });
   });
   // замок: блокируем общий слайдер среза от случайного изменения
   clipLock.addEventListener('change', () => {
     clipRange.disabled = clipLock.checked;
+    saveModelState(modelKey(), { clip: { locked: clipLock.checked } });
   });
 }
 
@@ -990,7 +997,6 @@ async function downloadCatalogEntry(id: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-let catalogEntriesCache: CatalogEntry[] = [];
 
 function startRename(id: string, row: HTMLElement): void {
   const entry = catalogEntriesCache.find((e) => e.id === id);
@@ -1026,6 +1032,18 @@ function startRename(id: string, row: HTMLElement): void {
   input.addEventListener('blur', commit);
 }
 
+function currentModelStateFromViewer(): ModelState {
+  const stored = loadModelState(modelKey());
+  return {
+    anchors: viewer.getAnchorOverrides(),
+    mapping: viewer.getPartMapping(),
+    explode: { global: viewer.getExplodeSettings(), parts: viewer.getPartExplodeOverrides() },
+    clip: { global: viewer.getClipping(), locked: clipLock.checked, parts: viewer.getPartClipOverrides() },
+    lighting: viewer.getLighting(),
+    notes: stored.notes,
+  };
+}
+
 async function saveCurrentToCatalog(): Promise<void> {
   if (!currentUploadedFile) return;
   const file = currentUploadedFile;
@@ -1054,10 +1072,7 @@ async function saveCurrentToCatalog(): Promise<void> {
       addedAt: Date.now(),
       thumb,
       partsCount: viewer.getRegisteredPartIds().length,
-      anchors: viewer.getAnchorOverrides(),
-      mapping: viewer.getPartMapping(),
-      explodeParts: viewer.getPartExplodeOverrides(),
-      clipParts: viewer.getPartClipOverrides(),
+      state: currentModelStateFromViewer(),
       blob,
     });
     await renderCatalog();
@@ -1071,28 +1086,9 @@ async function saveCurrentToCatalog(): Promise<void> {
 async function openFromCatalog(id: string): Promise<void> {
   const record = await getModel(id);
   if (!record) return;
+  // встроенное состояние модели — в единый store, чтобы handleModelUpload применил его единым путём
+  if (record.state) saveModelState(record.storedName, record.state);
   await handleModelUpload(new File([record.blob], record.storedName, { type: record.blob.type }));
-  // все ручные настройки, сохранённые в каталоге вместе с моделью (переопределяют localStorage)
-  if (record.anchors && Object.keys(record.anchors).length > 0) {
-    viewer.setAnchorOverrides(record.anchors);
-    saveAnchorsForModel(modelKey(), record.anchors);
-  }
-  if (record.mapping && Object.keys(record.mapping).length > 0) {
-    viewer.applyPartMapping(demoCatalog, record.mapping);
-    saveModelMap(MAPPING_STORAGE_KEY, modelKey(), record.mapping);
-  }
-  if (record.explodeParts && Object.keys(record.explodeParts).length > 0) {
-    viewer.setPartExplodeOverrides(record.explodeParts);
-    saveModelMap(EXPLODE_PARTS_STORAGE_KEY, modelKey(), record.explodeParts);
-  }
-  if (record.clipParts && Object.keys(record.clipParts).length > 0) {
-    viewer.setPartClipOverrides(record.clipParts);
-    saveModelMap(CLIP_PARTS_STORAGE_KEY, modelKey(), record.clipParts);
-  }
-  attachHotspots();
-  renderPartGroups();
-  renderPartSettingsLists();
-  updateExplodeHint();
 }
 
 async function renderCatalog(): Promise<void> {
@@ -1185,7 +1181,6 @@ function setupUpload(): void {
   });
 }
 
-let currentUploadedFile: File | null = null;
 
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
@@ -1270,7 +1265,7 @@ function showMappingPanel(): void {
       if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
     }
     viewer.applyPartMapping(demoCatalog, mapping);
-    saveModelMap(MAPPING_STORAGE_KEY, modelKey(), mapping);
+    saveModelState(modelKey(), { mapping });
     attachHotspots();
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
@@ -1378,7 +1373,7 @@ function renderDetails(partId: string | null): void {
   }
 
   // заметка пользователя к детали (текст + ссылка), хранится в localStorage
-  const saved = loadNotes()[`${modelKey()}::${partId}`];
+  const saved = loadNotes()[partId];
   if (saved?.text || saved?.url) {
     const savedEl = document.createElement('p');
     savedEl.className = 'note-saved';
@@ -1414,7 +1409,7 @@ function renderDetails(partId: string | null): void {
   noteSave.dataset.testid = 'note-save';
   noteSave.textContent = 'Сохранить заметку';
   noteSave.addEventListener('click', () => {
-    saveNote(modelKey(), partId, { text: noteText.value.trim(), url: noteUrl.value.trim() });
+    saveNoteFor(partId, { text: noteText.value.trim(), url: noteUrl.value.trim() });
     renderDetails(partId);
   });
   detailsView.append(noteText, noteUrl, noteSave);

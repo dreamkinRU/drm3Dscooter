@@ -3,6 +3,8 @@
  * Храним конвертированный .glb (если удалось) + превью; исходник — как фолбэк.
  */
 
+import type { ModelState } from './state';
+
 export interface CatalogEntry {
   id: string;
   /** отображаемое имя (исходный файл) */
@@ -17,14 +19,8 @@ export interface CatalogEntry {
   thumb: string | null;
   /** сколько деталей распозналось при сохранении */
   partsCount: number;
-  /** ручные привязки названий (partId -> anchor), сохранённые вместе с моделью */
-  anchors: Record<string, [number, number, number]> | null;
-  /** ручной маппинг мешей на детали (index -> partId) */
-  mapping: Record<number, string> | null;
-  /** взрыв по деталям (partId -> { strength }) */
-  explodeParts: Record<string, { strength?: number }> | null;
-  /** сечение по деталям (partId -> t 0..1) */
-  clipParts: Record<string, number> | null;
+  /** встроенное состояние модели (взрыв/сечение/привязки/заметки/освещение); у старых записей — null */
+  state: ModelState | null;
 }
 
 export interface CatalogRecord extends CatalogEntry {
@@ -69,29 +65,26 @@ export async function saveModel(record: CatalogRecord): Promise<void> {
   }
 }
 
+/** Pure-маппинг записи IndexedDB в метаданные каталога; старые записи без `state` получают null. */
+export function catalogEntryFromRecord(record: CatalogRecord): CatalogEntry {
+  return {
+    id: record.id,
+    name: record.name,
+    storedName: record.storedName,
+    hasGlb: record.hasGlb,
+    size: record.size,
+    addedAt: record.addedAt,
+    thumb: record.thumb,
+    partsCount: record.partsCount ?? 0,
+    state: record.state ?? null,
+  };
+}
+
 export async function listModels(): Promise<CatalogEntry[]> {
   const db = await openDB();
   try {
     const all = (await reqToPromise(tx(db, 'readonly').getAll())) as CatalogRecord[];
-    return all
-      .map((record) => {
-        const entry: CatalogEntry = {
-          id: record.id,
-          name: record.name,
-          storedName: record.storedName,
-          hasGlb: record.hasGlb,
-          size: record.size,
-          addedAt: record.addedAt,
-          thumb: record.thumb,
-          partsCount: record.partsCount ?? 0,
-          anchors: record.anchors ?? null,
-          mapping: record.mapping ?? null,
-          explodeParts: record.explodeParts ?? null,
-          clipParts: record.clipParts ?? null,
-        };
-        return entry;
-      })
-      .sort((a, b) => b.addedAt - a.addedAt);
+    return all.map(catalogEntryFromRecord).sort((a, b) => b.addedAt - a.addedAt);
   } finally {
     db.close();
   }
