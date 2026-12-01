@@ -118,6 +118,8 @@ export class Viewer {
   private readonly resizeObserver: ResizeObserver;
   private readonly parts = new Map<string, RegisteredPart>();
   private readonly pickables: THREE.Mesh[] = [];
+  /** Все меши модели — взрыв-схема разводит и нераспознанные меши по отдельности. */
+  private allMeshes: THREE.Mesh[] = [];
   private readonly hotspots: Hotspot[] = [];
   private readonly onPartSelect: (partId: string | null) => void;
   private modelRoot: THREE.Object3D | null = null;
@@ -313,6 +315,7 @@ export class Viewer {
     this.hotspots.length = 0;
     this.pickables.length = 0;
     this.parts.clear();
+    this.allMeshes = [];
     this.requestRender();
   }
 
@@ -495,6 +498,19 @@ export class Viewer {
     const modelBox = new THREE.Box3();
     for (const mesh of meshes) modelBox.expandByObject(mesh);
 
+    // все меши участвуют во взрыв-схеме: базовые position/center кэшируем сразу
+    this.allMeshes = meshes;
+    for (const mesh of meshes) {
+      if (!mesh.userData.basePosition) {
+        mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
+      }
+      if (!mesh.userData.baseCenter) {
+        mesh.userData.baseCenter = new THREE.Box3()
+          .setFromObject(mesh)
+          .getCenter(new THREE.Vector3());
+      }
+    }
+
     for (const mesh of meshes) {
       let partId =
         (mesh.userData.partId as string | undefined) ??
@@ -542,9 +558,7 @@ export class Viewer {
       part.baseCenter.copy(part.center);
       part.baseBBox.copy(part.bbox);
     }
-    const union = new THREE.Box3();
-    for (const part of this.parts.values()) union.union(part.bbox);
-    if (!union.isEmpty()) union.getCenter(this.modelCenter);
+    if (!modelBox.isEmpty()) modelBox.getCenter(this.modelCenter);
     this.requestRender();
   }
 
@@ -572,12 +586,20 @@ export class Viewer {
 
   /** Разводит зарегистрированные детали от центра модели на exploded * EXPLODED_SPREAD и обновляет хотспоты. */
   private applyExploded(): void {
+    // двигаем ВСЕ меши: деталь целиком (если распознана) или каждый нераспознанный меш сам по себе
+    for (const mesh of this.allMeshes) {
+      const partId = mesh.userData.partId as string | undefined;
+      const part = partId ? this.parts.get(partId) : undefined;
+      const center = part
+        ? part.baseCenter
+        : (mesh.userData.baseCenter as THREE.Vector3 | undefined);
+      if (!center) continue;
+      const offset = computeExplodeOffset(center, this.modelCenter, this.exploded);
+      const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
+      if (base) mesh.position.copy(base).add(offset);
+    }
     for (const part of this.parts.values()) {
       const offset = computeExplodeOffset(part.baseCenter, this.modelCenter, this.exploded);
-      for (const mesh of part.meshes) {
-        const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
-        if (base) mesh.position.copy(base).add(offset);
-      }
       // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода вершин каждый кадр
       part.bbox.min.copy(part.baseBBox.min).add(offset);
       part.bbox.max.copy(part.baseBBox.max).add(offset);

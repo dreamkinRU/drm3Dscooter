@@ -25,6 +25,8 @@ const mappingBlockEl = document.querySelector<HTMLElement>('#mapping-block');
 const mappingListEl = document.querySelector<HTMLElement>('#mapping-list');
 const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
+const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
+const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 const lightingEls = {
   key: document.querySelector<HTMLInputElement>('#light-key'),
@@ -55,6 +57,8 @@ if (
   !mappingListEl ||
   !mappingApplyEl ||
   !explodeRangeEl ||
+  !explodeValueEl ||
+  !explodeHintEl ||
   !appVersionEl ||
   !lightingResetEl ||
   Object.values(lightingEls).some((el) => !el) ||
@@ -88,6 +92,8 @@ const mappingBlock = mappingBlockEl;
 const mappingList = mappingListEl;
 const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
+const explodeValue = explodeValueEl;
+const explodeHint = explodeHintEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
 const lightingReset = lightingResetEl;
 const catalogSave = catalogSaveEl;
@@ -144,8 +150,18 @@ void loadModel();
 
 function setupExplode(): void {
   explodeRange.addEventListener('input', () => {
+    explodeValue.textContent = `${explodeRange.value}%`;
     viewer.setExploded(Number(explodeRange.value) / 100);
   });
+}
+
+/** Подсказка под слайдером: сколько деталей распознано (иначе разъедутся отдельные меши). */
+function updateExplodeHint(): void {
+  const n = viewer.getRegisteredPartIds().length;
+  explodeHint.textContent =
+    n > 0
+      ? `Распознано деталей: ${n} — разъезжаются как единые блоки`
+      : 'Детали не распознаны — разъезжаются отдельные меши модели';
 }
 
 function resetExplode(): void {
@@ -464,6 +480,7 @@ async function handleModelUpload(file: File): Promise<void> {
     currentUploadedFile = file;
     catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
+    updateExplodeHint();
     applyHashPart();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
@@ -524,6 +541,7 @@ function showMappingPanel(): void {
     attachHotspots();
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
+    updateExplodeHint();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
       hideMappingPanel();
@@ -555,6 +573,7 @@ async function loadModel(): Promise<void> {
   attachHotspots();
   viewer.requestRender();
   resetExplode();
+  updateExplodeHint();
   applyHashPart();
 }
 

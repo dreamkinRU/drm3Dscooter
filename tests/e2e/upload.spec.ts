@@ -404,3 +404,28 @@ test('каталог: переименование, скачивание фай�
   await expect(list.locator('.catalog-row')).toHaveCount(0);
   await expect(page.getByTestId('catalog-total')).toHaveText('');
 });
+
+test('взрыв-схема работает и при нераспознанных деталях (разъезд по мешам), видны процент и подсказка', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'unknown.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildGlb('unknown_part'),
+  });
+  const status = page.getByTestId('upload-status');
+  await expect(status).toContainText('не распознаны');
+  await expect(page.getByTestId('explode-hint')).toContainText('не распознаны');
+
+  await page.getByTestId('explode-range').fill('100');
+  await expect(page.getByTestId('explode-value')).toHaveText('100%');
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => (window as unknown as { __viewer: { getExploded(): number } }).__viewer.getExploded()),
+      { timeout: 5000 },
+    )
+    .toBe(1);
+  // без ошибок в статусе
+  await expect(status).not.toContainText('Ошибка');
+});

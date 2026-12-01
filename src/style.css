@@ -163,6 +163,17 @@ body {
   margin: 0 0 18px;
 }
 
+#explode-value {
+  float: right;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+}
+
+#explode-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+
 #lighting-block {
   margin: 0 0 18px;
   padding: 10px;
