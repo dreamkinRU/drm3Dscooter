@@ -3,7 +3,7 @@
 export type ToastKind = 'info' | 'ok' | 'warning' | 'error';
 
 const TOAST_ROOT_ID = 'toast-root';
-const TOAST_TTL_MS = 4000;
+const TOAST_TTL_MS = 8000;
 const MAX_TOASTS = 3;
 
 export function showToast(message: string, kind: ToastKind = 'info'): void {

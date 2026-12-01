@@ -47,6 +47,8 @@ export function initBottomSheet(panel: HTMLElement, toggle: HTMLButtonElement, h
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', endDrag);
     window.removeEventListener('pointercancel', endDrag);
+    window.removeEventListener('mousemove', onPointerMove as EventListener);
+    window.removeEventListener('mouseup', endDrag as EventListener);
     panel.classList.remove('dragging');
     panel.style.removeProperty('--drag-dy');
     const dy = event.clientY - startY;
@@ -54,20 +56,26 @@ export function initBottomSheet(panel: HTMLElement, toggle: HTMLButtonElement, h
     else if (dy > DRAG_THRESHOLD_PX) step(-1);
     else apply();
   };
-  handle.addEventListener('pointerdown', (event) => {
-    if (!enabled) return;
+  const beginDrag = (clientY: number, pointerId?: number): void => {
+    if (!enabled || dragging) return;
     dragging = true;
-    startY = event.clientY;
-    try {
-      handle.setPointerCapture(event.pointerId);
-    } catch {
-      // headless/нестабильный pointerId — продолжаем с window-слушателями
+    startY = clientY;
+    if (pointerId !== undefined) {
+      try {
+        handle.setPointerCapture(pointerId);
+      } catch {
+        // headless: продолжаем с window-слушателями
+      }
     }
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
+    window.addEventListener('mousemove', onPointerMove as EventListener);
+    window.addEventListener('mouseup', endDrag as EventListener);
     panel.classList.add('dragging');
-  });
+  };
+  handle.addEventListener('pointerdown', (event) => beginDrag(event.clientY, event.pointerId));
+  handle.addEventListener('mousedown', (event) => beginDrag(event.clientY));
 
   const onMediaChange = (): void => {
     enabled = mq.matches;
