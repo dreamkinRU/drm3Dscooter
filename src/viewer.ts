@@ -53,6 +53,11 @@ const geometryPrototype = THREE.BufferGeometry.prototype as unknown as {
 geometryPrototype.computeBoundsTree = computeBoundsTree;
 geometryPrototype.disposeBoundsTree = disposeBoundsTree;
 
+/** Персональная настройка детали для взрыв-схемы (множитель силы относительно общих настроек). */
+export interface PartExplodeOverride {
+  strength?: number;
+}
+
 interface RegisteredPart {
   meshes: THREE.Mesh[];
   center: THREE.Vector3;
@@ -160,6 +165,9 @@ export class Viewer {
   private readonly modelBox = new THREE.Box3();
   private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   private clipT = 0;
+  private readonly partExplodeOverrides = new Map<string, PartExplodeOverride>();
+  private readonly clipPartOverrides = new Map<string, number>();
+  private readonly clipPartPlanes = new Map<string, THREE.Plane>();
   private measureMode = false;
   private hotspotEditMode = false;
   private readonly anchorOverrides = new Map<string, THREE.Vector3>();
@@ -399,6 +407,9 @@ export class Viewer {
     this.allMeshes = [];
     this.clipT = 0;
     this.renderer.clippingPlanes = [];
+    this.partExplodeOverrides.clear();
+    this.clipPartOverrides.clear();
+    this.clipPartPlanes.clear();
     this.requestRender();
   }
 
@@ -841,17 +852,58 @@ export class Viewer {
    */
   setClipping(t: number): void {
     this.clipT = Math.min(Math.max(t, 0), 1);
-    if (this.clipT <= 0 || this.modelBox.isEmpty()) {
-      this.renderer.clippingPlanes = [];
-    } else {
-      this.clipPlane.constant = computeClipConstant(this.clipT, this.modelBox.min.y, this.modelBox.max.y);
-      this.renderer.clippingPlanes = [this.clipPlane];
-    }
-    this.requestRender();
+    this.applyClipPlanes();
   }
 
   getClipping(): number {
     return this.clipT;
+  }
+
+  /**
+   * Общий срез (глобальная plane) + per-part доп. плоскости: материалы деталей клонированы в registerParts,
+   * поэтому каждой детали можно назначить свою плоскость сечения (локальные planes суммируются с глобальной).
+   */
+  private applyClipPlanes(): void {
+    if (this.clipT <= 0 || this.modelBox.isEmpty()) this.renderer.clippingPlanes = [];
+    else {
+      this.clipPlane.constant = computeClipConstant(this.clipT, this.modelBox.min.y, this.modelBox.max.y);
+      this.renderer.clippingPlanes = [this.clipPlane];
+    }
+    for (const [partId, part] of this.parts) {
+      const t = this.clipPartOverrides.get(partId) ?? 0;
+      let plane = this.clipPartPlanes.get(partId);
+      if (t > 0 && !part.bbox.isEmpty()) {
+        plane ??= new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+        plane.constant = computeClipConstant(t, part.bbox.min.y, part.bbox.max.y);
+        this.clipPartPlanes.set(partId, plane);
+      }
+      const planes = t > 0 && plane ? [plane] : null;
+      for (const mesh of part.meshes) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of mats) material.clippingPlanes = planes;
+      }
+    }
+    this.requestRender();
+  }
+
+  /** Срез только для одной детали: t 0..1 по высоте её bbox. */
+  setPartClipOverride(partId: string, t: number): void {
+    this.clipPartOverrides.set(partId, Math.min(Math.max(t, 0), 1));
+    this.applyClipPlanes();
+  }
+
+  getPartClipOverrides(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [k, v] of this.clipPartOverrides) out[k] = v;
+    return out;
+  }
+
+  setPartClipOverrides(overrides: Record<string, number>): void {
+    this.clipPartOverrides.clear();
+    for (const [k, v] of Object.entries(overrides)) {
+      if (Number.isFinite(v)) this.clipPartOverrides.set(k, Math.min(Math.max(v, 0), 1));
+    }
+    this.applyClipPlanes();
   }
 
   /** Режим «рулетки»: клики по модели ставят точки, каждые 2 точки дают замер (1 ед. сцены = 1 м). */
@@ -954,7 +1006,7 @@ export class Viewer {
         ? part.baseCenter
         : (mesh.userData.baseCenter as THREE.Vector3 | undefined);
       if (!center) continue;
-      const offset = computeExplodeOffset(center, this.modelCenter, this.exploded, this.explodeSettings);
+      const offset = computeExplodeOffset(center, this.modelCenter, this.exploded, this.effectiveExplodeSettings(partId));
       const base = mesh.userData.basePosition as THREE.Vector3 | undefined;
       if (base) mesh.position.copy(base).add(offset);
       const baseRot = mesh.userData.baseRotation as THREE.Euler | undefined;
@@ -963,12 +1015,12 @@ export class Viewer {
         mesh.rotation.set(baseRot.x + spin, baseRot.y + spin, baseRot.z + spin);
       }
     }
-    for (const part of this.parts.values()) {
+    for (const [partId, part] of this.parts) {
       const offset = computeExplodeOffset(
         part.baseCenter,
         this.modelCenter,
         this.exploded,
-        this.explodeSettings,
+        this.effectiveExplodeSettings(partId),
       );
       // bbox и center просто сдвигаем на offset — O(1) на деталь, без обхода вершин каждый кадр
       part.bbox.min.copy(part.baseBBox.min).add(offset);
@@ -982,6 +1034,52 @@ export class Viewer {
       if (override) hotspot.anchor.copy(override);
       else hotspot.anchor.set(part.center.x, part.bbox.max.y + 0.06, part.center.z);
     }
+    this.applyClipPlanes();
+  }
+
+  /** Общие настройки взрыва + пер-детальный множитель силы. */
+  private effectiveExplodeSettings(partId: string | undefined): ExplodeSettings {
+    if (!partId) return this.explodeSettings;
+    const override = this.partExplodeOverrides.get(partId);
+    if (!override || !Number.isFinite(override.strength)) return this.explodeSettings;
+    return { ...this.explodeSettings, strength: this.explodeSettings.strength * (override.strength ?? 1) };
+  }
+
+  setPartExplodeOverride(partId: string, patch: PartExplodeOverride): void {
+    const prev = this.partExplodeOverrides.get(partId) ?? {};
+    this.partExplodeOverrides.set(partId, { ...prev, ...patch });
+    this.applyExploded();
+    this.requestRender();
+  }
+
+  getPartExplodeOverrides(): Record<string, PartExplodeOverride> {
+    const out: Record<string, PartExplodeOverride> = {};
+    for (const [k, v] of this.partExplodeOverrides) out[k] = { ...v };
+    return out;
+  }
+
+  setPartExplodeOverrides(overrides: Record<string, PartExplodeOverride>): void {
+    this.partExplodeOverrides.clear();
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v && Number.isFinite(v.strength)) this.partExplodeOverrides.set(k, { strength: v.strength });
+    }
+    this.applyExploded();
+    this.requestRender();
+  }
+
+  /** Текущий маппинг мешей на детали (index как в getMeshList -> partId) — для сохранения. */
+  getPartMapping(): Record<number, string> {
+    const out: Record<number, string> = {};
+    let i = 0;
+    this.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        const partId = mesh.userData.partId as string | undefined;
+        if (partId) out[i] = partId;
+        i += 1;
+      }
+    });
+    return out;
   }
 
   /** Создаёт HTML-хотспот над каждой зарегистрированной деталью. */

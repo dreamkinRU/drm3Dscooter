@@ -15,6 +15,7 @@ test('сцена инициализируется, панель деталей (
 
   // левый список деталей убран — детали только в правой панели (группы кнопок)
   await expect(page.getByTestId('parts-list')).toHaveCount(0);
+  await expect(page.locator('#parts-panel')).toHaveCount(0);
   await expect(page.getByTestId('parts-filter')).toHaveCount(0);
   const buttons = page.locator('#part-groups .part-btn');
   await expect(buttons.first()).toBeVisible();
@@ -659,4 +660,78 @@ test('мобильная версия (390px): подвал с логотипо�
     const box = await page.locator('.hotspot').nth(i).boundingBox();
     if (box) expect(box.x + box.width).toBeLessThanOrEqual(390 + 1);
   }
+});
+
+test('каталог — модалка по кнопке в подвале, а не всегда на экране', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  // до открытия модалки содержимое каталога скрыто
+  await expect(page.getByTestId('catalog-list')).toBeHidden();
+  const btn = page.getByTestId('btn-catalog');
+  await expect(btn.evaluate((el) => el.closest('#app-footer') !== null)).toBe(true);
+  await btn.click();
+  await expect(page.getByTestId('catalog-modal')).toBeVisible();
+  await expect(page.getByTestId('catalog-list')).toBeVisible();
+  await page.getByTestId('catalog-close').click();
+  await expect(page.getByTestId('catalog-modal')).not.toBeVisible();
+});
+
+test('взрыв по каждой детали: слайдер детали меняет override и сохраняется после reload', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const partId = await page.evaluate(
+    () => (window as unknown as { __viewer: { getRegisteredPartIds(): string[] } }).__viewer.getRegisteredPartIds()[0],
+  );
+  const slider = page.getByTestId(`explode-part-${partId}`);
+  await expect(slider).toBeVisible();
+  await slider.fill('200');
+  const val = await page.evaluate(
+    (id) =>
+      (window as unknown as { __viewer: { getPartExplodeOverrides(): Record<string, { strength?: number }> } }).__viewer.getPartExplodeOverrides()[id]?.strength,
+    partId,
+  );
+  expect(val).toBeCloseTo(2, 5);
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.explodeParts'));
+  expect(stored ?? '').toContain(partId);
+
+  await page.reload();
+  await waitForModel(page);
+  const after = await page.evaluate(
+    (id) =>
+      (window as unknown as { __viewer: { getPartExplodeOverrides(): Record<string, { strength?: number }> } }).__viewer.getPartExplodeOverrides()[id]?.strength,
+    partId,
+  );
+  expect(after).toBeCloseTo(2, 5);
+});
+
+test('сечение: замок блокирует общий слайдер, per-part срез сохраняется', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('clip-lock').check();
+  await expect(page.getByTestId('clip-range')).toBeDisabled();
+  await page.getByTestId('clip-lock').uncheck();
+  await expect(page.getByTestId('clip-range')).toBeEnabled();
+
+  const partId = await page.evaluate(
+    () => (window as unknown as { __viewer: { getRegisteredPartIds(): string[] } }).__viewer.getRegisteredPartIds()[0],
+  );
+  await page.getByTestId(`clip-part-${partId}`).fill('60');
+  const clip = await page.evaluate(
+    (id) => (window as unknown as { __viewer: { getPartClipOverrides(): Record<string, number> } }).__viewer.getPartClipOverrides()[id],
+    partId,
+  );
+  expect(clip).toBeCloseTo(0.6, 5);
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.clipParts'));
+  expect(stored ?? '').toContain(partId);
+});
+
+test('редактор деталей: кнопка в аккордеоне открывает маппинг даже для распознанной модели', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await expect(page.locator('#mapping-block')).toBeHidden();
+  await page.getByTestId('acc-parts-summary').click();
+  await page.getByTestId('mapping-open').click();
+  await expect(page.getByTestId('acc-parts')).toHaveAttribute('open', '');
+  await expect(page.locator('#mapping-block')).toBeVisible();
+  await expect(page.locator('#mapping-list select').first()).toBeVisible();
 });

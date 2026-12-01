@@ -6,6 +6,12 @@ async function waitForModel(page: import('@playwright/test').Page): Promise<void
   await expect(page.locator('.hotspot').first()).toBeAttached();
 }
 
+/** Каталог теперь в модалке: открываем кнопкой в подвале. */
+async function openCatalog(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByTestId('btn-catalog').click();
+  await expect(page.getByTestId('catalog-modal')).toBeVisible();
+}
+
 /**
  * Собирает минимальный валидный GLB: одна нода с треугольником,
  * имя меша передаётся параметром. Нужен, чтобы проверить загрузку
@@ -307,6 +313,10 @@ test('ручной маппинг: меши с дублирующимся име
   await expect(status).toContainText('распознано деталей — 1');
   await expect(page.locator('.hotspot')).toHaveText('Дека');
   await expect(page.locator('#mapping-block')).toBeHidden();
+  // маппинг сохранился в localStorage под именем файла модели
+  const mappingStored = await page.evaluate(() => localStorage.getItem('drm3dscooter.mapping'));
+  expect(mappingStored ?? '').toContain('generic.zip');
+  expect(mappingStored ?? '').toContain('deck');
 });
 
 test('zip с тройной вложенностью (a.zip -> b.zip -> model.obj) читается', async ({ page }) => {
@@ -331,6 +341,7 @@ test('каталог: сохранение модели с конвертаци�
   await page.goto('/');
   await waitForModel(page);
 
+  await openCatalog(page);
   const saveBtn = page.getByTestId('catalog-save');
   await expect(saveBtn).toBeDisabled();
 
@@ -370,6 +381,7 @@ test('каталог: сохранение модели с конвертаци�
 test('каталог: длинное название модели переносится на строки без горизонтального скролла', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openCatalog(page);
   const longName = 'очень-длинное-название-электросамоката-xiaomi-pro-4-ultra-max-2025.glb';
   await page.locator('#model-file-input').setInputFiles({
     name: longName,
@@ -403,6 +415,7 @@ test('каталог: длинное название модели перено�
 test('каталог: переименование, скачивание файла, очистка всего, итоговый размер', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openCatalog(page);
   await page.locator('#model-file-input').setInputFiles({
     name: 'bike.glb',
     mimeType: 'model/gltf-binary',

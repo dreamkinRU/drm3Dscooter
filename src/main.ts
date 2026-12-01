@@ -72,6 +72,14 @@ const compareNameEl = document.querySelector<HTMLElement>('#compare-name');
 const compareExitEl = document.querySelector<HTMLButtonElement>('#compare-exit');
 const compareFileInputEl = document.querySelector<HTMLInputElement>('#compare-file-input');
 const btnArEl = document.querySelector<HTMLButtonElement>('#btn-ar');
+const btnCatalogEl = document.querySelector<HTMLButtonElement>('#btn-catalog');
+const catalogModalEl = document.querySelector<HTMLDialogElement>('#catalog-modal');
+const catalogCloseEl = document.querySelector<HTMLButtonElement>('#catalog-close');
+const accPartsEl = document.querySelector<HTMLDetailsElement>('#acc-parts');
+const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open');
+const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
+const clipPartsEl = document.querySelector<HTMLElement>('#clip-parts');
+const clipLockEl = document.querySelector<HTMLInputElement>('#clip-lock');
 
 if (
   !container ||
@@ -120,7 +128,15 @@ if (
   !compareNameEl ||
   !compareExitEl ||
   !compareFileInputEl ||
-  !btnArEl
+  !btnArEl ||
+  !btnCatalogEl ||
+  !catalogModalEl ||
+  !catalogCloseEl ||
+  !accPartsEl ||
+  !mappingOpenEl ||
+  !explodePartsEl ||
+  !clipPartsEl ||
+  !clipLockEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #part-details, ' +
@@ -177,6 +193,14 @@ const compareName = compareNameEl;
 const compareExit = compareExitEl;
 const compareFileInput = compareFileInputEl;
 const btnAr = btnArEl;
+const btnCatalog = btnCatalogEl;
+const catalogModal = catalogModalEl;
+const catalogClose = catalogCloseEl;
+const accParts = accPartsEl;
+const mappingOpen = mappingOpenEl;
+const explodeParts = explodePartsEl;
+const clipParts = clipPartsEl;
+const clipLock = clipLockEl;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
 appVersionEl.textContent = `v${__APP_VERSION__}`;
@@ -192,6 +216,28 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 const ANCHORS_STORAGE_KEY = 'drm3dscooter.anchors';
+const MAPPING_STORAGE_KEY = 'drm3dscooter.mapping';
+const EXPLODE_PARTS_STORAGE_KEY = 'drm3dscooter.explodeParts';
+const CLIP_PARTS_STORAGE_KEY = 'drm3dscooter.clipParts';
+
+/** localStorage-хранилище вида { [имя файла модели]: value } — для маппинга/взрыва/сечения по деталям. */
+function loadModelMap<T>(key: string): Record<string, T> {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, T>;
+  } catch {
+    return {};
+  }
+}
+
+function saveModelMap<T>(key: string, value: T): void {
+  try {
+    const all = loadModelMap<T>(key);
+    all[modelKey()] = value;
+    localStorage.setItem(key, JSON.stringify(all));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
+  }
+}
 
 function loadAllAnchors(): Record<string, Record<string, [number, number, number]>> {
   try {
@@ -217,6 +263,85 @@ function saveAnchorsForCurrentModel(anchors: Record<string, [number, number, num
 /** Применяет сохранённые ручные привязки меток для текущей модели. */
 function applySavedAnchors(): void {
   viewer.setAnchorOverrides(loadAllAnchors()[modelKey()] ?? {});
+}
+
+/** Применяет сохранённые для текущей модели ручные настройки: маппинг, взрыв и сечение по деталям, привязки названий. */
+function applySavedModelSettings(): void {
+  const key = modelKey();
+  const savedMapping = loadModelMap<Record<number, string>>(MAPPING_STORAGE_KEY)[key];
+  if (savedMapping && Object.keys(savedMapping).length > 0) {
+    viewer.applyPartMapping(demoCatalog, savedMapping);
+  }
+  viewer.setPartExplodeOverrides(
+    loadModelMap<Record<string, { strength?: number }>>(EXPLODE_PARTS_STORAGE_KEY)[key] ?? {},
+  );
+  viewer.setPartClipOverrides(loadModelMap<Record<string, number>>(CLIP_PARTS_STORAGE_KEY)[key] ?? {});
+  applySavedAnchors();
+  renderPartSettingsLists();
+}
+
+/** Пер-строчки настроек «на каждую деталь»: взрыв (сила) и сечение — в правой панели-аккордеоне. */
+function renderPartSettingsLists(): void {
+  const partIds = viewer.getRegisteredPartIds();
+  const names: Record<string, string> = {};
+  for (const part of Object.values(demoCatalog) as PartInfo[]) names[part.id] = part.name;
+  const explodeCur = viewer.getPartExplodeOverrides();
+  const clipCur = viewer.getPartClipOverrides();
+  explodeParts.textContent = '';
+  clipParts.textContent = '';
+  if (partIds.length === 0) {
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = 'Детали не распознаны — назначьте их в «Редакторе деталей»';
+    explodeParts.appendChild(hint);
+    clipParts.appendChild(hint.cloneNode(true));
+    return;
+  }
+  for (const partId of partIds) {
+    const rowE = document.createElement('label');
+    rowE.className = 'part-setting-row';
+    const nameE = document.createElement('span');
+    nameE.textContent = names[partId] ?? partId;
+    const valE = document.createElement('span');
+    valE.dataset.testid = `explode-part-val-${partId}`;
+    const rangeE = document.createElement('input');
+    rangeE.type = 'range';
+    rangeE.min = '0';
+    rangeE.max = '200';
+    rangeE.dataset.testid = `explode-part-${partId}`;
+    const strength = explodeCur[partId]?.strength ?? 1;
+    rangeE.value = String(Math.round(strength * 100));
+    valE.textContent = `${rangeE.value}%`;
+    rangeE.addEventListener('input', () => {
+      valE.textContent = `${rangeE.value}%`;
+      viewer.setPartExplodeOverride(partId, { strength: Number(rangeE.value) / 100 });
+      saveModelMap(EXPLODE_PARTS_STORAGE_KEY, viewer.getPartExplodeOverrides());
+    });
+    rowE.append(nameE, rangeE, valE);
+    explodeParts.appendChild(rowE);
+
+    const rowC = document.createElement('label');
+    rowC.className = 'part-setting-row';
+    const nameC = document.createElement('span');
+    nameC.textContent = names[partId] ?? partId;
+    const valC = document.createElement('span');
+    valC.dataset.testid = `clip-part-val-${partId}`;
+    const rangeC = document.createElement('input');
+    rangeC.type = 'range';
+    rangeC.min = '0';
+    rangeC.max = '100';
+    rangeC.dataset.testid = `clip-part-${partId}`;
+    const clipT = clipCur[partId] ?? 0;
+    rangeC.value = String(Math.round(clipT * 100));
+    valC.textContent = `${rangeC.value}%`;
+    rangeC.addEventListener('input', () => {
+      valC.textContent = `${rangeC.value}%`;
+      viewer.setPartClipOverride(partId, Number(rangeC.value) / 100);
+      saveModelMap(CLIP_PARTS_STORAGE_KEY, viewer.getPartClipOverrides());
+    });
+    rowC.append(nameC, rangeC, valC);
+    clipParts.appendChild(rowC);
+  }
 }
 
 const viewer = new Viewer(container, {
@@ -330,6 +455,7 @@ setupClipping();
 setupHotkeys();
 setupCompare();
 setupAr();
+setupMappingOpen();
 void loadModel();
 
 function setupExplode(): void {
@@ -650,14 +776,30 @@ function renderPartGroups(): void {
   }
 }
 
+/** Кнопка «Сопоставить меши вручную» в аккордеоне «Редактор деталей» — открывает панель маппинга в любой момент. */
+function setupMappingOpen(): void {
+  mappingOpen.addEventListener('click', () => showMappingPanel());
+}
+
 function setupClipping(): void {
   clipRange.addEventListener('input', () => {
     clipValue.textContent = `${clipRange.value}%`;
     viewer.setClipping(Number(clipRange.value) / 100);
   });
+  // замок: блокируем общий слайдер среза от случайного изменения
+  clipLock.addEventListener('change', () => {
+    clipRange.disabled = clipLock.checked;
+  });
 }
 
 function setupCatalog(): void {
+  // каталог — не на экране всегда, а модалкой по кнопке в подвале
+  btnCatalog.addEventListener('click', () => {
+    void renderCatalog().then(() => {
+      if (!catalogModal.open) catalogModal.showModal();
+    });
+  });
+  catalogClose.addEventListener('click', () => catalogModal.close());
   catalogSave.addEventListener('click', () => {
     void saveCurrentToCatalog();
   });
@@ -757,6 +899,9 @@ async function saveCurrentToCatalog(): Promise<void> {
       thumb,
       partsCount: viewer.getRegisteredPartIds().length,
       anchors: viewer.getAnchorOverrides(),
+      mapping: viewer.getPartMapping(),
+      explodeParts: viewer.getPartExplodeOverrides(),
+      clipParts: viewer.getPartClipOverrides(),
       blob,
     });
     await renderCatalog();
@@ -771,11 +916,27 @@ async function openFromCatalog(id: string): Promise<void> {
   const record = await getModel(id);
   if (!record) return;
   await handleModelUpload(new File([record.blob], record.storedName, { type: record.blob.type }));
-  // привязки названий, сохранённые в каталоге вместе с моделью
+  // все ручные настройки, сохранённые в каталоге вместе с моделью (переопределяют localStorage)
   if (record.anchors && Object.keys(record.anchors).length > 0) {
     viewer.setAnchorOverrides(record.anchors);
     saveAnchorsForCurrentModel(record.anchors);
   }
+  if (record.mapping && Object.keys(record.mapping).length > 0) {
+    viewer.applyPartMapping(demoCatalog, record.mapping);
+    saveModelMap(MAPPING_STORAGE_KEY, record.mapping);
+  }
+  if (record.explodeParts && Object.keys(record.explodeParts).length > 0) {
+    viewer.setPartExplodeOverrides(record.explodeParts);
+    saveModelMap(EXPLODE_PARTS_STORAGE_KEY, record.explodeParts);
+  }
+  if (record.clipParts && Object.keys(record.clipParts).length > 0) {
+    viewer.setPartClipOverrides(record.clipParts);
+    saveModelMap(CLIP_PARTS_STORAGE_KEY, record.clipParts);
+  }
+  attachHotspots();
+  renderPartGroups();
+  renderPartSettingsLists();
+  updateExplodeHint();
 }
 
 async function renderCatalog(): Promise<void> {
@@ -884,11 +1045,11 @@ async function handleModelUpload(file: File): Promise<void> {
         setTimeout(() => reject(new Error('превышено время загрузки (60 с)')), 60_000),
       ),
     ]);
+    currentUploadedFile = file;
     viewer.registerParts(demoCatalog, model);
+    applySavedModelSettings();
     attachHotspots();
     viewer.requestRender();
-    currentUploadedFile = file;
-    applySavedAnchors();
     catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
     updateExplodeHint();
@@ -921,6 +1082,7 @@ function setUploadStatus(message: string, kind: StatusKind = 'info'): void {
 
 /** Панель ручного сопоставления мешей модели деталям каталога (когда авто-распознавание не сработало). */
 function showMappingPanel(): void {
+  accParts.open = true;
   mappingList.textContent = '';
   const selects: HTMLSelectElement[] = [];
   for (const mesh of viewer.getMeshList()) {
@@ -950,11 +1112,13 @@ function showMappingPanel(): void {
       if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
     }
     viewer.applyPartMapping(demoCatalog, mapping);
+    saveModelMap(MAPPING_STORAGE_KEY, mapping);
     attachHotspots();
     viewer.requestRender();
     const recognized = viewer.getRegisteredPartIds().length;
     updateExplodeHint();
     renderPartGroups();
+    renderPartSettingsLists();
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
       hideMappingPanel();
@@ -976,6 +1140,7 @@ async function loadModel(): Promise<void> {
     if (probe.ok) {
       const model = await viewer.loadGLB(modelUrl);
       viewer.registerParts(demoCatalog, model);
+      applySavedModelSettings();
       if (viewer.getRegisteredPartIds().length === 0) showMappingPanel();
     } else {
       showPlaceholder();
@@ -990,6 +1155,7 @@ async function loadModel(): Promise<void> {
   resetClipping();
   updateExplodeHint();
   renderPartGroups();
+  renderPartSettingsLists();
   applyHashPart();
 }
 

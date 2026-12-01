@@ -19,6 +19,12 @@ export interface CatalogEntry {
   partsCount: number;
   /** ручные привязки названий (partId -> anchor), сохранённые вместе с моделью */
   anchors: Record<string, [number, number, number]> | null;
+  /** ручной маппинг мешей на детали (index -> partId) */
+  mapping: Record<number, string> | null;
+  /** взрыв по деталям (partId -> { strength }) */
+  explodeParts: Record<string, { strength?: number }> | null;
+  /** сечение по деталям (partId -> t 0..1) */
+  clipParts: Record<string, number> | null;
 }
 
 export interface CatalogRecord extends CatalogEntry {
@@ -79,6 +85,9 @@ export async function listModels(): Promise<CatalogEntry[]> {
           thumb: record.thumb,
           partsCount: record.partsCount ?? 0,
           anchors: record.anchors ?? null,
+          mapping: record.mapping ?? null,
+          explodeParts: record.explodeParts ?? null,
+          clipParts: record.clipParts ?? null,
         };
         return entry;
       })
