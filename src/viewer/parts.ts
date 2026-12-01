@@ -1,0 +1,287 @@
+import * as THREE from 'three';
+import { resolvePartFromNames, type PartsCatalog } from '../parts';
+import { classifyPartByPosition } from '../part-position';
+import { tightMeshBox } from '../model-prepare';
+import type { RegisteredPart } from './types';
+import type { Viewer } from './index';
+
+const HIGHLIGHT_COLOR = 0x4f7396;
+const HIGHLIGHT_INTENSITY = 0.3;
+
+/**
+ * Детали модели: registerParts, mapping индекс->partId, highlight
+ * выбранной детали, пикинг кликом. HTML-хотспоты и anchor-редактор — в hotspots.ts.
+ */
+export class PartsModule {
+  constructor(private readonly v: Viewer) {}
+
+  /** id деталей, распознанных в текущей модели по каталогу. */
+  getRegisteredPartIds(): string[] {
+    return Array.from(this.v.state.parts.keys());
+  }
+
+  /** Уникальные непустые имена мешей текущей модели (подсказка, если детали не распознаны). */
+  getMeshNames(): string[] {
+    const names = new Set<string>();
+    this.v.state.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.name) names.add(mesh.name);
+    });
+    return Array.from(names);
+  }
+
+  /** Все меши модели по порядку обхода (для ручного маппинга: индекс + имя). */
+  getMeshList(): { index: number; name: string }[] {
+    const list: { index: number; name: string }[] = [];
+    this.v.state.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) list.push({ index: list.length, name: mesh.name });
+    });
+    return list;
+  }
+
+  /**
+   * Ручной маппинг мешей (по индексу из getMeshList) на детали каталога:
+   * выставляет userData.partId и пере-регистрирует части с нуля.
+   */
+  applyPartMapping(catalog: PartsCatalog, mapping: Record<number, string>): void {
+    const s = this.v.state;
+    if (!s.modelRoot) return;
+    const meshes: THREE.Mesh[] = [];
+    s.modelRoot.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) meshes.push(mesh);
+    });
+    meshes.forEach((mesh, index) => {
+      const partId = mapping[index];
+      if (partId) mesh.userData.partId = partId;
+      else delete mesh.userData.partId;
+    });
+    s.parts.clear();
+    s.pickables.length = 0;
+    for (const hotspot of s.hotspots) hotspot.element.remove();
+    s.hotspots.length = 0;
+    this.registerParts(catalog, s.modelRoot, { positional: false });
+    this.v.selectPart(null);
+    this.v.requestRender();
+  }
+
+  /**
+   * Регистрирует детали по каталогу: каждый меш с распознанным именем
+   * становится кликабельным, для него строится BVH и изолируется материал.
+   */
+  registerParts(
+    catalog: PartsCatalog,
+    root: THREE.Object3D,
+    options: { positional?: boolean } = {},
+  ): void {
+    const s = this.v.state;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    });
+    // общий bbox модели — для позиционного распознавания нераспознанных мешей
+    root.updateMatrixWorld(true);
+    const modelBox = new THREE.Box3();
+    for (const mesh of meshes) modelBox.union(tightMeshBox(mesh));
+    s.modelBox.copy(modelBox);
+
+    // все меши участвуют во взрыв-схеме: базовые position/center кэшируются сразу
+    s.allMeshes = meshes;
+    for (const mesh of meshes) {
+      if (!mesh.userData.basePosition) {
+        mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
+      }
+      if (!mesh.userData.baseRotation) {
+        mesh.userData.baseRotation = (mesh.rotation as THREE.Euler).clone();
+      }
+      if (!mesh.userData.baseCenter) {
+        mesh.userData.baseCenter = tightMeshBox(mesh).getCenter(new THREE.Vector3());
+      }
+    }
+
+    for (const mesh of meshes) {
+      let partId =
+        (mesh.userData.partId as string | undefined) ??
+        this.detectPartId(catalog, mesh);
+      // фолбэк «по модели»: деталь определяем по её положению (верх -> руль, низ сзади -> колесо, ...)
+      if (!partId && options.positional !== false && catalog && !modelBox.isEmpty()) {
+        const guess = classifyPartByPosition(tightMeshBox(mesh), modelBox);
+        if (guess && catalog[guess]) partId = guess;
+      }
+      if (!partId) continue;
+
+      mesh.userData.partId = partId;
+      if (!mesh.userData.basePosition) {
+        mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
+      }
+
+      const geometry = mesh.geometry as THREE.BufferGeometry & {
+        computeBoundsTree?: () => void;
+      };
+      geometry.computeBoundsTree?.();
+
+      // Изолируем материал, чтобы подсветка не задевала соседние детали
+      const source = mesh.material as THREE.Material | THREE.Material[];
+      mesh.material = Array.isArray(source)
+        ? source.map((m) => m.clone())
+        : source.clone();
+      this.storeBaseEmissive(mesh);
+
+      s.pickables.push(mesh);
+      const entry: RegisteredPart = s.parts.get(partId) ?? {
+        meshes: [],
+        center: new THREE.Vector3(),
+        bbox: new THREE.Box3(),
+        baseCenter: new THREE.Vector3(),
+        baseBBox: new THREE.Box3(),
+      };
+      entry.meshes.push(mesh);
+      s.parts.set(partId, entry);
+    }
+
+    for (const part of s.parts.values()) {
+      part.bbox.makeEmpty();
+      for (const mesh of part.meshes) part.bbox.union(tightMeshBox(mesh));
+      part.bbox.getCenter(part.center);
+      part.baseCenter.copy(part.center);
+      part.baseBBox.copy(part.bbox);
+    }
+    if (!modelBox.isEmpty()) modelBox.getCenter(s.modelCenter);
+    this.v.requestRender();
+  }
+
+  /** Текущий маппинг мешей на детали (index как в getMeshList -> partId) — для сохранения. */
+  getPartMapping(): Record<number, string> {
+    const out: Record<number, string> = {};
+    let i = 0;
+    this.v.state.modelRoot?.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        const partId = mesh.userData.partId as string | undefined;
+        if (partId) out[i] = partId;
+        i += 1;
+      }
+    });
+    return out;
+  }
+
+  /** Выбирает деталь (или снимает выделение при null). */
+  selectPart(partId: string | null, options: { focus?: boolean } = {}): void {
+    const s = this.v.state;
+    if (s.selectedPartId === partId) return;
+    this.setHighlight(s.selectedPartId, false);
+    s.selectedPartId = partId;
+    this.setHighlight(partId, true);
+    if (partId && options.focus) this.v.core.focusPart(partId);
+    this.v.requestRender();
+    s.onPartSelect(partId);
+  }
+
+  private setHighlight(partId: string | null, on: boolean): void {
+    if (!partId) return;
+    const part = this.v.state.parts.get(partId);
+    if (!part) return;
+    for (const mesh of part.meshes) {
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) {
+        if (!('emissive' in material)) continue;
+        const std = material as THREE.MeshStandardMaterial;
+        const baseColor = (mesh.userData.baseEmissive as number | undefined) ?? 0x000000;
+        const baseIntensity =
+          (mesh.userData.baseEmissiveIntensity as number | undefined) ?? 1;
+        if (on) {
+          std.emissive.setHex(HIGHLIGHT_COLOR);
+          std.emissiveIntensity = HIGHLIGHT_INTENSITY;
+        } else {
+          std.emissive.setHex(baseColor);
+          std.emissiveIntensity = baseIntensity;
+        }
+      }
+    }
+  }
+
+  private storeBaseEmissive(mesh: THREE.Mesh): void {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const first = materials[0] as THREE.MeshStandardMaterial;
+    if (first && 'emissive' in first) {
+      mesh.userData.baseEmissive = first.emissive.getHex();
+      mesh.userData.baseEmissiveIntensity = first.emissiveIntensity;
+    }
+  }
+
+  readonly handlePointerDown = (event: PointerEvent): void => {
+    this.v.state.pointerDownAt = { x: event.clientX, y: event.clientY };
+  };
+
+  readonly handlePointerMove = (event: PointerEvent): void => {
+    const s = this.v.state;
+    this.updatePointer(event);
+    if (s.measureMode) {
+      this.v.renderer.domElement.style.cursor = 'crosshair';
+      return;
+    }
+    s.raycaster.setFromCamera(s.pointer, this.v.camera);
+    const hits = s.raycaster.intersectObjects(s.pickables, false);
+    this.v.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
+  };
+
+  readonly handleClick = (event: MouseEvent): void => {
+    const s = this.v.state;
+    if (s.measureMode && !s.compareMode) {
+      this.v.measure.handleMeasureClick(event);
+      return;
+    }
+    // Игнорируем клики, которые на самом деле drag камеры
+    if (
+      s.pointerDownAt &&
+      (Math.abs(event.clientX - s.pointerDownAt.x) > 6 ||
+        Math.abs(event.clientY - s.pointerDownAt.y) > 6)
+    ) {
+      return;
+    }
+    this.updatePointer(event);
+    if (s.compareMode) {
+      const rect = this.v.renderer.domElement.getBoundingClientRect();
+      const onLeftHalf = event.clientX - rect.left < rect.width * s.compareSplit;
+      if (!onLeftHalf) {
+        this.v.selectPart(null);
+        return;
+      }
+    }
+    s.raycaster.setFromCamera(s.pointer, this.v.camera);
+    const hits = s.raycaster.intersectObjects(s.pickables, false);
+    const partId =
+      hits.length > 0
+        ? ((hits[0].object.userData.partId as string | undefined) ?? null)
+        : null;
+    this.v.selectPart(partId, { focus: false });
+  };
+
+  updatePointer(event: MouseEvent): void {
+    const s = this.v.state;
+    const rect = this.v.renderer.domElement.getBoundingClientRect();
+    s.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+  }
+
+  private detectPartId(catalog: PartsCatalog, mesh: THREE.Mesh): string | null {
+    // Кандидаты: имя меша, имена всех родителей до корня (узлы glTF/FBX часто названы осмысленно), имена материалов
+    const names: string[] = [];
+    let node: THREE.Object3D | null = mesh;
+    while (node) {
+      if (node.name) names.push(node.name);
+      node = node.parent;
+    }
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (material?.name) names.push(material.name);
+    }
+    const info = resolvePartFromNames(catalog, names);
+    return info?.id ?? null;
+  }
+}
