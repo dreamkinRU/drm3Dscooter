@@ -228,9 +228,22 @@ test('рулетка: 2 клика по модели дают замер в мм
     .toMatchObject({ mode: true, measurements: expect.any(Number) });
   const diag = await page.evaluate(() => {
     const v = (window as unknown as { __viewer: any }).__viewer;
-    return { mode: v.isMeasureMode(), points: v.measurePoints?.length ?? -1, m: v.getMeasurements().length };
+    const canvas = document.querySelector('#viewer-container canvas') as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }),
+    );
+    const c = v.modelBox.getCenter(new v.modelBox.min.constructor());
+    return {
+      mode: v.isMeasureMode(),
+      points: v.measurePoints?.length ?? -1,
+      m: v.getMeasurements().length,
+      boxEmpty: v.modelBox.isEmpty(),
+      center: [c.x, c.y, c.z].map((n: number) => Number(n.toFixed(3))),
+      canvasSize: [rect.width, rect.height],
+    };
   });
-  expect(diag.m).toBeGreaterThanOrEqual(1);
+  expect(diag.m, JSON.stringify(diag)).toBeGreaterThanOrEqual(1);
   await expect(page.locator('.measure-label').first()).toHaveText(/^\d+ мм$/);
 
   // M выключает режим
