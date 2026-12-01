@@ -620,6 +620,8 @@ test('привязки названий сохраняются в каталог
       deck: [0.1, 0.2, 0.3],
     }),
   );
+  await page.getByTestId('btn-catalog').click(); // модалка каталога
+  await expect(page.getByTestId('catalog-modal')).toBeVisible();
   await page.getByTestId('catalog-save').click();
   await expect(page.getByTestId('upload-status')).toContainText('Сохранено в каталог');
 
@@ -668,7 +670,7 @@ test('каталог — модалка по кнопке в подвале, а 
   // до открытия модалки содержимое каталога скрыто
   await expect(page.getByTestId('catalog-list')).toBeHidden();
   const btn = page.getByTestId('btn-catalog');
-  await expect(btn.evaluate((el) => el.closest('#app-footer') !== null)).toBe(true);
+  expect(await btn.evaluate((el) => el.closest('#app-footer') !== null)).toBe(true);
   await btn.click();
   await expect(page.getByTestId('catalog-modal')).toBeVisible();
   await expect(page.getByTestId('catalog-list')).toBeVisible();
@@ -731,7 +733,7 @@ test('редактор деталей: кнопка в аккордеоне от
   await expect(page.locator('#mapping-block')).toBeHidden();
   await page.getByTestId('acc-parts-summary').click();
   await page.getByTestId('mapping-open').click();
-  await expect(page.getByTestId('acc-parts')).toHaveAttribute('open', '');
+  await expect(page.locator('#acc-parts')).toHaveAttribute('open', '');
   await expect(page.locator('#mapping-block')).toBeVisible();
   await expect(page.locator('#mapping-list select').first()).toBeVisible();
 });

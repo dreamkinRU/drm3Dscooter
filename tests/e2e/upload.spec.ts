@@ -365,6 +365,7 @@ test('каталог: сохранение модели с конвертаци�
   // каталог переживает перезагрузку страницы
   await page.reload();
   await waitForModel(page);
+  await openCatalog(page); // после reload модалка закрыта — открываем снова
   await expect(list.locator('.catalog-row')).toHaveCount(1);
 
   // открываем модель из каталога — она снова распознаётся
