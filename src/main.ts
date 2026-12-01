@@ -84,6 +84,8 @@ const viewer = new Viewer(container, {
 // доступ к viewer из консоли/e2e
 (window as unknown as { __viewer: Viewer }).__viewer = viewer;
 
+const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
+
 buildPartsList();
 setupUpload();
 setupExplode();
@@ -100,8 +102,6 @@ function resetExplode(): void {
   explodeRange.value = '0';
   viewer.setExploded(0);
 }
-
-const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
 
 function loadLighting(): LightingSettings {
   try {
