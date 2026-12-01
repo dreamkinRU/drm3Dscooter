@@ -150,6 +150,9 @@ test('клавиатурная навигация: E — взрыв, L — по�
   await page.getByTestId('parts-filter').press('e');
   await expect(page.getByTestId('explode-value')).toHaveText('0%');
 
+  // очищаем фильтр, чтобы все пункты списка снова были видимы
+  await page.getByTestId('parts-filter').fill('');
+
   // навигация по списку деталей стрелками
   const items = page.locator('#parts-list li');
   await expect(items).not.toHaveCount(0);
