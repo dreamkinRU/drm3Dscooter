@@ -1,0 +1,51 @@
+/* Дизайн-токены: единый источник цвета/отступов/радиусов/теней/типографики.
+   Импортируется до style.css (см. main.ts). */
+:root {
+  /* палитра */
+  --bg: #0a0d12;
+  --panel: rgba(15, 19, 27, 0.72);
+  --raise: rgba(24, 30, 40, 0.85);
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.32);
+  --text: #e8ebf0;
+  --dim: #8a93a3;
+  --accent: #7d94ad;
+  --accent-2: #9db0c2;
+  --accent-soft: rgba(125, 148, 173, 0.14);
+  --ok: #7fae8f;
+  --warning: #d3b26e;
+  --error: #d98a8a;
+
+  /* шкала отступов */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  /* радиусы */
+  --radius-s: 8px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+
+  /* тени */
+  --shadow: 0 8px 24px rgba(125, 148, 173, 0.12);
+  --shadow-lg: 0 18px 60px rgba(0, 0, 0, 0.6);
+
+  /* transition */
+  --transition: 0.12s ease;
+
+  /* типографика */
+  --font-size: 13px;
+  --font-size-sm: 12px;
+  --font-weight: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* обратная совместимость с селекторами style.css (будут убраны в re-skin) */
+  --bg-panel: var(--panel);
+  --bg-raise: var(--raise);
+  --text-dim: var(--dim);
+  --glow: var(--shadow);
+  --radius: var(--radius-l);
+}
