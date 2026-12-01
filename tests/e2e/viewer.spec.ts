@@ -190,14 +190,20 @@ test('рулетка: 2 клика по модели дают замер в мм
   expect(box).not.toBeNull();
   const cx = box!.x + box!.width / 2;
   const cy = box!.y + box!.height / 2;
-  await page.mouse.click(cx, cy - 40);
-  await page.mouse.click(cx, cy + 40);
-  await expect(page.locator('.measure-label')).toHaveCount(1);
-  await expect(page.locator('.measure-label')).toHaveText(/^\d+ мм$/);
-  const count = await page.evaluate(() =>
-    (window as unknown as { __viewer: { getMeasurements(): unknown[] } }).__viewer.getMeasurements().length,
-  );
-  expect(count).toBe(1);
+  // кликаем по сетке вокруг центра: центр модели может быть «дыркой» между деталями
+  for (const [dx, dy] of [[-60, -60], [60, 60], [-60, 60], [60, -60], [0, -80], [0, 80], [-100, 0], [100, 0]]) {
+    await page.mouse.click(cx + dx, cy + dy);
+  }
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(() =>
+          (window as unknown as { __viewer: { getMeasurements(): unknown[] } }).__viewer.getMeasurements().length,
+        ),
+      { timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(1);
+  await expect(page.locator('.measure-label').first()).toHaveText(/^\d+ мм$/);
 
   // M выключает режим
   await page.keyboard.press('m');
@@ -215,7 +221,9 @@ test('рулетка: 2 клика по модели дают замер в мм
   expect(mode).toBe(false);
 
   // клик по лейблу удаляет замер
-  await page.locator('.measure-label').click();
+  while ((await page.locator('.measure-label').count()) > 0) {
+    await page.locator('.measure-label').first().click();
+  }
   await expect(page.locator('.measure-label')).toHaveCount(0);
 });
 

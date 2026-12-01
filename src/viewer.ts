@@ -658,6 +658,8 @@ export class Viewer {
     this.measureMode = on;
     if (!on) this.measurePoints.length = 0;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : '';
+    // в режиме замеров метки не должны перехватывать клики по модели
+    this.container.classList.toggle('measure-mode', on);
     this.requestRender();
   }
 

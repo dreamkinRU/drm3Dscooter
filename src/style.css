@@ -524,7 +524,11 @@ body {
   background: var(--accent-soft);
 }
 
-#viewer-container.hotspots-hidden .measure-label {
+#viewer-container.hotspots-hidden #viewer-container.measure-mode .hotspot {
+  pointer-events: none;
+}
+
+.measure-label {
   position: absolute;
   top: 0;
   left: 0;
