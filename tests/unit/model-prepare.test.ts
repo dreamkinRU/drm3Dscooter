@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ensureVertexNormals, normalizeModelScale, setDoubleSided, splitByMaterial, TARGET_MAX_SIZE } from '../../src/model-prepare';
+import {
+  ensureVertexNormals,
+  liftBlackMaterials,
+  normalizeModelScale,
+  setDoubleSided,
+  splitByMaterial,
+  TARGET_MAX_SIZE,
+} from '../../src/model-prepare';
 
 function makeMesh(withNormals: boolean): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
@@ -122,5 +129,31 @@ describe('splitByMaterial', () => {
     root.add(mesh);
     splitByMaterial(root);
     expect(root.children[0]).toBe(mesh);
+  });
+});
+
+describe('liftBlackMaterials', () => {
+  it('поднимает чёрный diffuse без map до тёмно-серого', () => {
+    const black = new THREE.MeshPhongMaterial();
+    black.color.setHex(0x000000);
+    const mesh = new THREE.Mesh(makeMesh(true).geometry, black);
+    const root = new THREE.Group();
+    root.add(mesh);
+    liftBlackMaterials(root);
+    expect(black.color.getHex()).toBe(0x4a5058);
+  });
+
+  it('не трогает материалы с текстурой и заметным цветом', () => {
+    const withMap = new THREE.MeshPhongMaterial();
+    withMap.color.setHex(0x000000);
+    withMap.map = new THREE.Texture();
+    const colored = new THREE.MeshPhongMaterial();
+    colored.color.setHex(0x303030);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(makeMesh(true).geometry, withMap));
+    root.add(new THREE.Mesh(makeMesh(true).geometry, colored));
+    liftBlackMaterials(root);
+    expect(withMap.color.getHex()).toBe(0x000000);
+    expect(colored.color.getHex()).toBe(0x303030);
   });
 });

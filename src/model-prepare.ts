@@ -88,3 +88,23 @@ export function splitByMaterial(root: THREE.Object3D): void {
     parent.remove(mesh);
   }
 }
+
+/**
+ * Некоторые модели (OBJ/FBX без текстур) имеют материалы с чёрным diffuse и без map —
+ * на тёмном фоне они сливаются с фоном. Поднимаем такой цвет до тёмно-серого.
+ */
+export function liftBlackMaterials(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      const colored = material as THREE.MeshStandardMaterial;
+      if (!colored.color || colored.map) continue;
+      // порог в linear RGB: чёрный (0) поднимаем, заметный цвет (0x303030 и выше) — нет
+      if (colored.color.r + colored.color.g + colored.color.b < 0.03) {
+        colored.color.setHex(0x4a5058);
+      }
+    }
+  });
+}

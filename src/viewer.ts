@@ -21,7 +21,14 @@ import {
   resolveArchiveResource,
   unpackZip,
 } from './archive-model';
-import { ensureVertexNormals, normalizeModelScale, setDoubleSided, splitByMaterial } from './model-prepare';
+import {
+  ensureVertexNormals,
+  liftBlackMaterials,
+  normalizeModelScale,
+  setDoubleSided,
+  splitByMaterial,
+} from './model-prepare';
+import { classifyPartByPosition } from './part-position';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -111,6 +118,7 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -134,11 +142,12 @@ export class Viewer {
 
     // IBL (scene.environment) освещает только PBR-материалы (MeshStandardMaterial из GLB).
     // OBJ/MTL и часть FBX дают MeshPhong/Lambert — без классических источников света они чёрные.
-    this.scene.add(new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, 0.85));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    this.scene.add(new THREE.HemisphereLight(0xf2f5f9, 0x2a2e36, 1.1));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.6);
     keyLight.position.set(3, 5, 2);
     this.scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xbfd0e0, 0.6);
+    const fillLight = new THREE.DirectionalLight(0xbfd0e0, 0.9);
     fillLight.position.set(-4, 2.5, -3);
     this.scene.add(fillLight);
 
@@ -169,12 +178,13 @@ export class Viewer {
    * Заменяет текущую модель: прежний корень удаляется из сцены вместе
    * с геометрией, материалами и хотспотами, затем камера наводится на новую.
    */
-  setModel(root: THREE.Object3D, options: { doubleSide?: boolean } = {}): void {
+  setModel(root: THREE.Object3D): void {
     this.clearModel();
     normalizeModelScale(root);
     splitByMaterial(root);
     ensureVertexNormals(root);
-    if (options.doubleSide) setDoubleSided(root);
+    setDoubleSided(root);
+    liftBlackMaterials(root);
     this.modelRoot = root;
     this.scene.add(root);
     this.frameObject(root);
@@ -236,7 +246,7 @@ export class Viewer {
       } else {
         throw new Error(`Неподдерживаемый формат файла: ${file.name}`);
       }
-      this.setModel(root, { doubleSide: format === 'obj' });
+      this.setModel(root);
       return root;
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -300,7 +310,7 @@ export class Viewer {
     } else {
       throw new Error(`В архиве не найдена модель: ${modelPath}`);
     }
-    this.setModel(root, { doubleSide: format === 'obj' });
+    this.setModel(root);
     return root;
   }
 
@@ -354,7 +364,7 @@ export class Viewer {
     this.pickables.length = 0;
     for (const hotspot of this.hotspots) hotspot.element.remove();
     this.hotspots.length = 0;
-    this.registerParts(catalog, this.modelRoot);
+    this.registerParts(catalog, this.modelRoot, { positional: false });
     this.selectPart(null);
     this.requestRender();
   }
@@ -363,15 +373,29 @@ export class Viewer {
    * Регистрирует детали по каталогу: каждый меш с распознанным именем
    * становится кликабельным, для него строится BVH и изолируется материал.
    */
-  registerParts(catalog: PartsCatalog, root: THREE.Object3D): void {
+  registerParts(
+    catalog: PartsCatalog,
+    root: THREE.Object3D,
+    options: { positional?: boolean } = {},
+  ): void {
+    const meshes: THREE.Mesh[] = [];
     root.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
+      if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    });
+    // общий bbox модели — нужен для позиционного распознавания нераспознанных мешей
+    const modelBox = new THREE.Box3();
+    for (const mesh of meshes) modelBox.expandByObject(mesh);
 
-      const partId =
+    for (const mesh of meshes) {
+      let partId =
         (mesh.userData.partId as string | undefined) ??
         this.detectPartId(catalog, mesh);
-      if (!partId) return;
+      // фолбэк «по модели»: деталь определяем по её положению (верх -> руль, низ спереди -> колесо, ...)
+      if (!partId && options.positional !== false && catalog && !modelBox.isEmpty()) {
+        const guess = classifyPartByPosition(new THREE.Box3().setFromObject(mesh), modelBox);
+        if (guess && catalog[guess]) partId = guess;
+      }
+      if (!partId) continue;
 
       mesh.userData.partId = partId;
       if (!mesh.userData.basePosition) {
@@ -400,7 +424,7 @@ export class Viewer {
       };
       entry.meshes.push(mesh);
       this.parts.set(partId, entry);
-    });
+    }
 
     for (const part of this.parts.values()) {
       part.bbox.makeEmpty();

@@ -90,10 +90,10 @@ test('basis-транскодер для KTX2-текстур отдаётся с 
 test('дефолтно грузится реальная модель public/models/scooter.glb (не плейсхолдер)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  // у плейсхолдера все 8 деталей; у реальной модели распознаётся часть (сейчас 5)
+  // у реальной модели распознаётся часть деталей (имена + позиция), но не больше 8
   const count = await page.locator('.hotspot').count();
   expect(count).toBeGreaterThan(0);
-  expect(count).toBeLessThan(8);
+  expect(count).toBeLessThanOrEqual(8);
   await expect(page.locator('.hotspot', { hasText: 'Переднее колесо' })).toHaveCount(1);
 });
 
