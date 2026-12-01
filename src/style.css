@@ -608,7 +608,7 @@ body {
   z-index: 5;
 }
 
-#viewer-toolbar button {,
+#viewer-toolbar button,
 #camera-corner button {
   padding: 6px 10px;
   border-radius: 8px;
@@ -621,13 +621,13 @@ body {
   transition: color 0.12s ease, border-color 0.12s ease;
 }
 
-#viewer-toolbar button:hover {,
+#viewer-toolbar button:hover,
 #camera-corner button:hover {
   color: var(--text);
   border-color: var(--border-strong);
 }
 
-#viewer-toolbar button.active {,
+#viewer-toolbar button.active,
 #camera-corner button.active {
   color: var(--text);
   border-color: var(--accent);
@@ -1113,7 +1113,7 @@ body {
   background: rgba(217, 138, 138, 0.12);
 }
 
-#viewer-toolbar button.edit {,
+#viewer-toolbar button.edit,
 #camera-corner button.edit {
   border-style: dashed;
   border-color: var(--warning);
@@ -1399,7 +1399,7 @@ body {
   box-shadow: var(--glow);
 }
 
-#viewer-toolbar button {,
+#viewer-toolbar button,
 #camera-corner button {
   width: 34px;
   height: 34px;
@@ -1414,21 +1414,21 @@ body {
   font-size: 0;
 }
 
-#viewer-toolbar button:hover {,
+#viewer-toolbar button:hover,
 #camera-corner button:hover {
   color: var(--text);
   background: var(--accent-soft);
   border-color: transparent;
 }
 
-#viewer-toolbar button.active {,
+#viewer-toolbar button.active,
 #camera-corner button.active {
   color: var(--text);
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-#viewer-toolbar button.edit {,
+#viewer-toolbar button.edit,
 #camera-corner button.edit {
   border-style: dashed;
   border-color: var(--warning);
