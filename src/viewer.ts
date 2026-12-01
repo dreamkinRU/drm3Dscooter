@@ -30,6 +30,7 @@ import {
   splitByMaterial,
 } from './model-prepare';
 import { classifyPartByPosition } from './part-position';
+import { computeClipConstant } from './clipping';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -134,6 +135,9 @@ export class Viewer {
   private explodedFrom = 0;
   private explodedStart = 0;
   private readonly modelCenter = new THREE.Vector3();
+  private readonly modelBox = new THREE.Box3();
+  private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  private clipT = 0;
   private ktx2Loader: KTX2Loader | null = null;
   private lighting: LightingSettings = { ...DEFAULT_LIGHTING };
   private readonly keyLight = new THREE.DirectionalLight(0xffffff, DEFAULT_LIGHTING.key);
@@ -149,6 +153,7 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = this.lighting.exposure;
+    this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -316,6 +321,8 @@ export class Viewer {
     this.pickables.length = 0;
     this.parts.clear();
     this.allMeshes = [];
+    this.clipT = 0;
+    this.renderer.clippingPlanes = [];
     this.requestRender();
   }
 
@@ -497,6 +504,7 @@ export class Viewer {
     // общий bbox модели — нужен для позиционного распознавания нераспознанных мешей
     const modelBox = new THREE.Box3();
     for (const mesh of meshes) modelBox.expandByObject(mesh);
+    this.modelBox.copy(modelBox);
 
     // все меши участвуют во взрыв-схеме: базовые position/center кэшируем сразу
     this.allMeshes = meshes;
@@ -582,6 +590,25 @@ export class Viewer {
 
   getExploded(): number {
     return this.exploded;
+  }
+
+  /**
+   * Сечение модели горизонтальной плоскостью сверху вниз: t=0 — выключено,
+   * t=1 — отрезана вся модель. Глобальная clipping-плоскость режет все материалы.
+   */
+  setClipping(t: number): void {
+    this.clipT = Math.min(Math.max(t, 0), 1);
+    if (this.clipT <= 0 || this.modelBox.isEmpty()) {
+      this.renderer.clippingPlanes = [];
+    } else {
+      this.clipPlane.constant = computeClipConstant(this.clipT, this.modelBox.min.y, this.modelBox.max.y);
+      this.renderer.clippingPlanes = [this.clipPlane];
+    }
+    this.requestRender();
+  }
+
+  getClipping(): number {
+    return this.clipT;
   }
 
   /** Разводит зарегистрированные детали от центра модели на exploded * EXPLODED_SPREAD и обновляет хотспоты. */

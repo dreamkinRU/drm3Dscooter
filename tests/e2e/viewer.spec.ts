@@ -191,3 +191,27 @@ test('фильтр деталей скрывает несовпадающие с
   await page.getByTestId('parts-filter').fill('');
   await expect(items.first()).toBeVisible();
 });
+
+test('сечение модели: слайдер двигает clipping-плоскость, есть процент', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const getClip = () =>
+    page.evaluate(() => (window as unknown as { __viewer: { getClipping(): number } }).__viewer.getClipping());
+  expect(await getClip()).toBe(0);
+  await page.getByTestId('clip-range').fill('60');
+  await expect(page.getByTestId('clip-value')).toHaveText('60%');
+  await expect.poll(getClip, { timeout: 5000 }).toBeCloseTo(0.6, 5);
+  await page.getByTestId('clip-range').fill('0');
+  await expect.poll(getClip, { timeout: 5000 }).toBe(0);
+});
+
+test('заголовок с бейджем версии влезает, горизонтального скролла нет', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await expect(page.locator('#parts-panel h1')).toContainText('drm3Dscooter');
+  await expect(page.locator('#parts-panel h1 .version')).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

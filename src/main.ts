@@ -27,6 +27,8 @@ const mappingApplyEl = document.querySelector<HTMLButtonElement>('#mapping-apply
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
+const clipRangeEl = document.querySelector<HTMLInputElement>('#clip-range');
+const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 const lightingEls = {
   key: document.querySelector<HTMLInputElement>('#light-key'),
@@ -59,6 +61,8 @@ if (
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
+  !clipRangeEl ||
+  !clipValueEl ||
   !appVersionEl ||
   !lightingResetEl ||
   Object.values(lightingEls).some((el) => !el) ||
@@ -94,6 +98,8 @@ const mappingApply = mappingApplyEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
+const clipRange = clipRangeEl;
+const clipValue = clipValueEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
 const lightingReset = lightingResetEl;
 const catalogSave = catalogSaveEl;
@@ -146,6 +152,7 @@ setupLighting();
 setupCatalog();
 setupViewerToolbar();
 setupPartsFilter();
+setupClipping();
 void loadModel();
 
 function setupExplode(): void {
@@ -166,7 +173,14 @@ function updateExplodeHint(): void {
 
 function resetExplode(): void {
   explodeRange.value = '0';
+  explodeValue.textContent = '0%';
   viewer.setExploded(0);
+}
+
+function resetClipping(): void {
+  clipRange.value = '0';
+  clipValue.textContent = '0%';
+  viewer.setClipping(0);
 }
 
 function loadLighting(): LightingSettings {
@@ -231,6 +245,13 @@ function setupViewerToolbar(): void {
     btnLabels.classList.toggle('active', hidden);
   });
   btnLabels.classList.add('active');
+}
+
+function setupClipping(): void {
+  clipRange.addEventListener('input', () => {
+    clipValue.textContent = `${clipRange.value}%`;
+    viewer.setClipping(Number(clipRange.value) / 100);
+  });
 }
 
 function setupPartsFilter(): void {
@@ -464,6 +485,7 @@ let currentUploadedFile: File | null = null;
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
   resetExplode();
+  resetClipping();
   catalogSave.disabled = true;
   setUploadStatus(`Загружаю «${file.name}»…`, 'info');
   try {
@@ -573,6 +595,7 @@ async function loadModel(): Promise<void> {
   attachHotspots();
   viewer.requestRender();
   resetExplode();
+  resetClipping();
   updateExplodeHint();
   applyHashPart();
 }
