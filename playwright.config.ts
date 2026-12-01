@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
-  retries: process.env.CI ? 2 : 0,
+  // ретраи в CI — только как страховка от единичных SwiftShader-флейков (основные причины убраны в самих тестах)
+  retries: process.env.CI ? 1 : 0,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
@@ -12,6 +13,10 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173/drm3Dscooter/',
     headless: true,
     actionTimeout: 15_000,
+    // артефакты для CI-отчётов: скриншот/видео/трейс пишутся только при падении теста
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    trace: 'retain-on-failure',
     // Софтверный WebGL (SwiftShader встроен в Chromium). На новых версиях
     // Chromium софтверный WebGL требует явного включения.
     launchOptions: {

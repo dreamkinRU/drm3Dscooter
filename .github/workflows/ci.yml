@@ -10,14 +10,16 @@ permissions:
 
 jobs:
   build-and-test:
-    name: lint + typecheck + unit + build
+    name: lint + typecheck + unit + coverage + build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Установка зависимостей
         run: npm install --no-audit --no-fund
@@ -31,6 +33,9 @@ jobs:
       - name: Unit-тесты (Vitest)
         run: npm test
 
+      - name: Unit-покрытие (Vitest, пороги >=80% по новым модулям)
+        run: npm run test:coverage
+
       - name: Сборка (Vite)
         run: npm run build
 
@@ -41,15 +46,21 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: e2e (headless chromium, SwiftShader)
+    name: e2e shard ${{ matrix.shard }}/2 (headless chromium, SwiftShader)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Установка зависимостей
         run: npm install --no-audit --no-fund
@@ -60,14 +71,22 @@ jobs:
       - name: Сборка
         run: npm run build
 
-      - name: Playwright (софтверный WebGL через SwiftShader)
-        run: npm run test:e2e
+      - name: Playwright (софтверный WebGL через SwiftShader), шард ${{ matrix.shard }}/2
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+
+      # при падении шарда — отчёт + артефакты тестов (скриншоты/видео/трейсы), чтобы локализовать флейк
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: playwright-report
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: ${{ failure() }}
         with:
-          name: playwright-report
-          path: playwright-report
+          name: test-results-shard-${{ matrix.shard }}
+          path: test-results
           retention-days: 7
 
   deploy-pages:
@@ -89,11 +108,11 @@ jobs:
 
       - uses: actions/configure-pages@v5
         with:
-          # Автоматически включает Pages в репозитории, если ещё не включён
+          # Автоматически включает Pages в репозитории, если ещё не включен
           enablement: true
 
       # deploy-pages@v4 публикует артефакт, созданный именно upload-pages-artifact
-      # (имя github-pages), а не обычный upload-artifact из джоба сборки
+      # (имя github-pages), а не обычный upload-artifact из шага сборки
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

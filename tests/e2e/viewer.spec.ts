@@ -51,9 +51,8 @@ test('выбор детали в списке наводит камеру на �
   await page.getByTestId('part-btn-handlebar').click();
 
   // ждём окончания полёта (800 мс) и проверяем, что хотспот уехал; плавность — в unit-тестах smoothstep/computeFocusPose
-  await page.waitForTimeout(1500);
-  const after = await readTransform();
-  expect(before).not.toBe(after);
+  // ждём не фиксированный таймаут, а реального изменения позиции hotspot (полёт камеры 800 мс)
+  await expect.poll(async () => await readTransform(), { timeout: 5000 }).not.toBe(before);
   await expect(page.getByTestId('part-details')).toContainText('SC-HDL-01');
 });
 

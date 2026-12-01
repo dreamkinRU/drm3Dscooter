@@ -18,5 +18,23 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'json-summary'],
+      // модули, для которых держим покрытие (цель — >=80% строк по каждому)
+      include: [
+        'src/state.ts',
+        'src/mapping-suggest.ts',
+        'src/exploded-view.ts',
+        'src/clipping.ts',
+        'src/archive-model.ts',
+      ],
+      thresholds: {
+        perFile: true,
+        statements: 80,
+        lines: 80,
+        functions: 80,
+      },
+    },
   },
 });

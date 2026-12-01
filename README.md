@@ -42,11 +42,14 @@
 npm install
 npm run dev        # http://localhost:5173/drm3Dscooter/
 npm test           # unit-тесты
+npm run test:coverage  # unit + покрытие (пороги >=80% по ключевым модулям)
 npm run check      # типы
 npm run lint       # ESLint
 npm run build      # прод-сборка в dist/
 npm run test:e2e   # Playwright (сначала npm run build)
 ```
+
+Тесты и разработка локально (unit/e2e, шардинг, политика ретраев, CI) — см. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 GitHub Actions после каждого пуша в `main` собирает сайт и публикует его на
 GitHub Pages: **https://dreamkinru.github.io/drm3Dscooter/**
@@ -100,6 +103,8 @@ src/
   main.ts                  # сборка UI: список деталей, панель описания
   viewer.ts                # Three.js-вьюер: рендер по требованию, пикинг, хотспоты
   parts.ts                 # типы каталога деталей + демо-каталог
+  state.ts                 # localStorage-состояние (настройки per-модель, заметки, якоря)
+  mapping-suggest.ts       # авто-предложение детали по имени mesh для ручного маппинга
   placeholder-scooter.ts   # самокат-плейсхолдер из примитивов
   ai/provider.ts           # контракт AI-генерации (фаза 2, drmAIcu) + заглушка
 tests/

@@ -18,4 +18,7 @@ describe('computeClipConstant', () => {
   it('вырожденный бокс не падает', () => {
     expect(Number.isFinite(computeClipConstant(0.5, 1, 1))).toBe(true);
   });
+  it('инвертированный диапазон (maxY < minY) -> верхняя граница', () => {
+    expect(computeClipConstant(0.5, 1.6, 0)).toBeCloseTo(1e-3, 6);
+  });
 });
