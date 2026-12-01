@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+
+/** Целевая высота модели в AR (м): типичный электросамокат ~1.1–1.2 м. */
+export const AR_TARGET_HEIGHT_M = 1.15;
+
+/** Минимальный интерфейс WebXR, чтобы checkArSupport был тестируемым без браузера. */
+export interface XrLike {
+  isSessionSupported?: (mode: XRSessionMode) => Promise<boolean>;
+  requestSession?: (mode: XRSessionMode, init?: XRSessionInit) => Promise<XRSession>;
+}
+
+/** Проверка поддержки immersive-ar. По умолчанию берём navigator.xr; параметр — для unit-тестов. */
+export async function checkArSupport(
+  xr: XrLike | null | undefined = (navigator as Navigator & { xr?: XrLike }).xr,
+): Promise<boolean> {
+  if (!xr?.isSessionSupported) return false;
+  try {
+    return await xr.isSessionSupported('immersive-ar');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Масштаб и смещение внутренней группы: модель высотой targetHeight ставится основанием на «пол» (y=0),
+ * центр по XZ уходит в точку размещения (0,0,0) — дальше внешняя группа ставится в hit-позу.
+ */
+export function computeArPlacement(
+  bbox: THREE.Box3,
+  targetHeight: number = AR_TARGET_HEIGHT_M,
+): { scale: number; position: THREE.Vector3 } {
+  const size = bbox.getSize(new THREE.Vector3());
+  const center = bbox.getCenter(new THREE.Vector3());
+  const height = size.y > 1e-6 ? size.y : 1;
+  const scale = targetHeight / height;
+  return {
+    scale,
+    position: new THREE.Vector3(-center.x * scale, -bbox.min.y * scale, -center.z * scale),
+  };
+}
+
+export interface ArSessionOptions {
+  onEnd?: () => void;
+  targetHeight?: number;
+}
+
+/**
+ * AR-сессия WebXR (immersive-ar, local-floor + hit-test): reticle в точке попадания по полу,
+ * по tap текущая модель ставится в реальном масштабе (высота ~1.15 м), повторный tap переносит.
+ * Рендер идёт через session.requestAnimationFrame (требование WebXR), а не через основной rAF.
+ */
+export class ArSession {
+  private session: XRSession | null = null;
+  private hitTestSource: XRHitTestSource | null = null;
+  private pendingTransientSource: XRTransientInputHitTestSource | null = null;
+  private readonly reticle: THREE.Mesh;
+  private placed: THREE.Group | null = null;
+  private rafId = 0;
+  private active = false;
+  private lastHitPose: XRPose | null = null;
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly getModel: () => THREE.Object3D | null,
+    private readonly options: ArSessionOptions = {},
+  ) {
+    this.reticle = new THREE.Mesh(
+      new THREE.RingGeometry(0.08, 0.1, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x9db0c2,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    this.reticle.rotation.x = -Math.PI / 2;
+    this.reticle.visible = false;
+    this.scene.add(this.reticle);
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  /** true, если сессия стартовала; false — WebXR immersive-ar не поддерживается. */
+  async start(): Promise<boolean> {
+    const xr = (navigator as Navigator & { xr?: XrLike }).xr;
+    if (!(await checkArSupport(xr)) || !xr?.requestSession) return false;
+    let session: XRSession;
+    try {
+      session = await xr.requestSession('immersive-ar', {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: ['hit-test'],
+      });
+    } catch {
+      return false;
+    }
+    this.renderer.xr.enabled = true;
+    this.renderer.xr.setReferenceSpaceType('local-floor');
+    await this.renderer.xr.setSession(session);
+    this.session = session;
+    this.active = true;
+    session.addEventListener('end', this.handleEnd);
+    session.addEventListener('select', this.handleSelect);
+    try {
+      const space = this.renderer.xr.getReferenceSpace();
+      if (space && session.requestHitTestSource) {
+        const source = await session.requestHitTestSource({ space });
+        this.hitTestSource = source ?? null;
+      }
+    } catch {
+      this.hitTestSource = null;
+    }
+    const loop = (_time: number, frame: XRFrame): void => {
+      if (!this.active || !this.session) return;
+      this.rafId = this.session.requestAnimationFrame(loop);
+      this.onFrame(frame);
+    };
+    this.rafId = session.requestAnimationFrame(loop);
+    return true;
+  }
+
+  stop(): void {
+    if (this.session) void this.session.end();
+    else this.handleEnd();
+  }
+
+  private onFrame(frame: XRFrame): void {
+    const session = this.session;
+    if (!session || !this.active) return;
+    const space = this.renderer.xr.getReferenceSpace();
+    if (space) {
+      if (this.hitTestSource) {
+        const results = frame.getHitTestResults(this.hitTestSource);
+        const pose = results.length > 0 ? results[0].getPose(space) : undefined;
+        this.applyHit(pose ?? null);
+      }
+      if (this.pendingTransientSource) {
+        const results = frame.getHitTestResultsForTransientInput(this.pendingTransientSource);
+        const pose = results[0]?.results[0]?.getPose(space);
+        if (pose) {
+          this.placeModel(pose);
+          this.pendingTransientSource = null;
+        }
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private applyHit(pose: XRPose | null): void {
+    if (!pose) {
+      this.reticle.visible = false;
+      return;
+    }
+    this.lastHitPose = pose;
+    this.reticle.visible = true;
+    const p = pose.transform.position;
+    const q = pose.transform.orientation;
+    this.reticle.position.set(p.x, p.y, p.z);
+    this.reticle.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
+  private readonly handleSelect = async (event: XRInputSourceEvent): Promise<void> => {
+    const session = this.session;
+    if (!session || !this.active) return;
+    if (this.lastHitPose) {
+      this.placeModel(this.lastHitPose);
+      return;
+    }
+    // фолбэк, если persistent hit-test недоступен: transient hit-test по источнику ввода
+    // (в @types/webxr сигнатура задекларирована как options-объект, по спеку — сам inputSource)
+    if (session.requestHitTestSourceForTransientInput && event.inputSource) {
+      try {
+        const request = session.requestHitTestSourceForTransientInput as unknown as (
+          inputSource: XRInputSource,
+        ) => Promise<XRTransientInputHitTestSource> | undefined;
+        const source = await request(event.inputSource);
+        if (this.active) this.pendingTransientSource = source ?? null;
+      } catch {
+        this.pendingTransientSource = null;
+      }
+    }
+  };
+
+  /** Ставит (или переносит) модель в hit-позу, в реальном масштабе. */
+  private placeModel(pose: XRPose | null): void {
+    if (!pose) return;
+    const model = this.getModel();
+    if (!model) return;
+    if (!this.placed) {
+      const clone = model.clone(true);
+      clone.updateMatrixWorld(true);
+      const bbox = new THREE.Box3().setFromObject(clone);
+      if (bbox.isEmpty()) return;
+      const { scale, position } = computeArPlacement(bbox, this.options.targetHeight ?? AR_TARGET_HEIGHT_M);
+      // внешняя группа — поза из AR, внутренняя — масштаб/центровка модели
+      const inner = new THREE.Group();
+      inner.add(clone);
+      inner.scale.setScalar(scale);
+      inner.position.copy(position);
+      const outer = new THREE.Group();
+      outer.add(inner);
+      this.scene.add(outer);
+      this.placed = outer;
+    }
+    const p = pose.transform.position;
+    const q = pose.transform.orientation;
+    this.placed.position.set(p.x, p.y, p.z);
+    this.placed.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
+  private readonly handleEnd = (): void => {
+    this.active = false;
+    const session = this.session;
+    if (session) {
+      session.removeEventListener('end', this.handleEnd);
+      session.removeEventListener('select', this.handleSelect);
+      if (this.rafId) session.cancelAnimationFrame(this.rafId);
+      this.hitTestSource?.cancel();
+      this.pendingTransientSource?.cancel();
+    }
+    this.session = null;
+    this.hitTestSource = null;
+    this.pendingTransientSource = null;
+    void this.renderer.xr.setSession(null);
+    this.renderer.xr.enabled = false;
+    this.scene.remove(this.reticle);
+    this.reticle.geometry.dispose();
+    (this.reticle.material as THREE.Material).dispose();
+    if (this.placed) {
+      this.scene.remove(this.placed);
+      this.placed = null;
+    }
+    this.options.onEnd?.();
+  };
+}

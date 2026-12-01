@@ -5,12 +5,7 @@ interface ViewerProbe {
   isCompareMode(): boolean;
   hasCompareModel(): boolean;
   getCompareMeshCount(): number;
-  getCompareSplit(): number;
   setCompareSplit(t: number): void;
-}
-
-function viewerProbe(page: import('@playwright/test').Page): Promise<ViewerProbe> {
-  return page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer);
 }
 
 test('режим сравнения: split-view, разделитель, теги, скрытие меток', async ({ page }) => {
@@ -35,19 +30,18 @@ test('режим сравнения: split-view, разделитель, тег�
     .evaluate((el) => getComputedStyle(el).visibility);
   expect(visibility).toBe('hidden');
 
+  const dividerLeft = () =>
+    page.getByTestId('compare-divider').evaluate((el) => (el as HTMLElement).style.left);
+
   // разделитель по центру по умолчанию
-  await expect(page.getByTestId('compare-divider')).toHaveCSS('left', '50%');
+  expect(await dividerLeft()).toBe('50%');
 
   // split меняется через API и отражается на divider
-  await page.evaluate(() => viewerProbeLike().setCompareSplit(0.7));
-  await expect(page.getByTestId('compare-divider')).toHaveCSS('left', '70%');
-  // clamp: больше 0.8 не уйдёт
-  await page.evaluate(() => viewerProbeLike().setCompareSplit(0.99));
-  await expect(page.getByTestId('compare-divider')).toHaveCSS('left', '80%');
-
-  function viewerProbeLike(): ViewerProbe {
-    return (window as unknown as { __viewer: ViewerProbe }).__viewer;
-  }
+  await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.setCompareSplit(0.7));
+  expect(await dividerLeft()).toBe('70%');
+  // clamp: выше 0.8 не уйдёт
+  await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.setCompareSplit(0.99));
+  expect(await dividerLeft()).toBe('80%');
 });
 
 test('режим сравнения: загрузка модели B и выход из режима', async ({ page }) => {
@@ -56,7 +50,9 @@ test('режим сравнения: загрузка модели B и выхо
 
   await page.getByTestId('btn-compare').click();
   await expect(page.getByTestId('compare-bar')).toBeVisible();
-  expect(await viewerProbe(page).then((v) => v.hasCompareModel())).toBe(false);
+  expect(
+    await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.hasCompareModel()),
+  ).toBe(false);
 
   await page.locator('#compare-file-input').setInputFiles({
     name: 'scooter-b.glb',
@@ -66,14 +62,20 @@ test('режим сравнения: загрузка модели B и выхо
 
   await expect(page.getByTestId('compare-name')).toHaveText('scooter-b.glb');
   await expect(page.getByTestId('upload-status')).toContainText('Сравнение');
-  expect(await viewerProbe(page).then((v) => v.hasCompareModel())).toBe(true);
-  expect(await viewerProbe(page).then((v) => v.getCompareMeshCount())).toBeGreaterThanOrEqual(1);
+  expect(
+    await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.hasCompareModel()),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.getCompareMeshCount()),
+  ).toBeGreaterThanOrEqual(1);
 
   // выход: режим выключен, метки снова видны, модель B очищена
   await page.getByTestId('compare-exit').click();
   await expect(page.locator('#viewer-container')).not.toHaveClass(/compare-mode/);
   await expect(page.getByTestId('compare-bar')).toBeHidden();
-  expect(await viewerProbe(page).then((v) => v.hasCompareModel())).toBe(false);
+  expect(
+    await page.evaluate(() => (window as unknown as { __viewer: ViewerProbe }).__viewer.hasCompareModel()),
+  ).toBe(false);
   const visibility = await page
     .locator('.hotspot')
     .first()
@@ -89,4 +91,16 @@ test('hotkey V переключает режим сравнения', async ({ p
   await expect(page.locator('#viewer-container')).toHaveClass(/compare-mode/);
   await page.keyboard.press('v');
   await expect(page.locator('#viewer-container')).not.toHaveClass(/compare-mode/);
+});
+
+test('AR: без поддержки WebXR показываем понятное сообщение, а не падаем', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await expect(page.getByTestId('btn-ar')).toBeVisible();
+  await page.getByTestId('btn-ar').click();
+  // headless-браузер без immersive-ar -> предупреждение в статусе, кнопка не активна
+  await expect(page.getByTestId('upload-status')).toContainText('AR не поддерживается');
+  await expect(page.getByTestId('btn-ar')).not.toHaveClass(/active/);
+  await expect(page.locator('#viewer-container')).not.toHaveClass(/ar-active/);
 });

@@ -74,6 +74,7 @@ const compareUploadEl = document.querySelector<HTMLButtonElement>('#compare-uplo
 const compareNameEl = document.querySelector<HTMLElement>('#compare-name');
 const compareExitEl = document.querySelector<HTMLButtonElement>('#compare-exit');
 const compareFileInputEl = document.querySelector<HTMLInputElement>('#compare-file-input');
+const btnArEl = document.querySelector<HTMLButtonElement>('#btn-ar');
 
 if (
   !container ||
@@ -124,7 +125,8 @@ if (
   !compareUploadEl ||
   !compareNameEl ||
   !compareExitEl ||
-  !compareFileInputEl
+  !compareFileInputEl ||
+  !btnArEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
@@ -183,6 +185,7 @@ const compareUpload = compareUploadEl;
 const compareName = compareNameEl;
 const compareExit = compareExitEl;
 const compareFileInput = compareFileInputEl;
+const btnAr = btnArEl;
 const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
@@ -228,6 +231,7 @@ function applySavedAnchors(): void {
 
 const viewer = new Viewer(container, {
   onAnchorsChange: (anchors) => saveAnchorsForCurrentModel(anchors),
+  onArStateChange: (active) => btnAr.classList.toggle('active', active),
   onPartSelect: (partId) => {
     for (const li of Array.from(listView.children) as HTMLElement[]) {
       li.classList.toggle('active', li.dataset.partId === partId);
@@ -326,6 +330,7 @@ setupPartsFilter();
 setupClipping();
 setupHotkeys();
 setupCompare();
+setupAr();
 void loadModel();
 
 function setupExplode(): void {
@@ -481,6 +486,27 @@ function setupLighting(): void {
 }
 
 /** Режим сравнения двух моделей: split-view с перетаскиваемым разделителем и загрузкой модели B. */
+/** AR-режим (WebXR immersive-ar): модель в реальном масштабе на полу через камеру телефона. */
+function setupAr(): void {
+  btnAr.addEventListener('click', () => {
+    if (viewer.isArActive()) {
+      viewer.stopAR();
+      return;
+    }
+    setUploadStatus('Проверяю поддержку AR (WebXR)…', 'info');
+    void viewer.startAR().then((ok) => {
+      if (ok) {
+        setUploadStatus('AR: наведите камеру на пол и коснитесь экрана, чтобы поставить модель', 'info');
+      } else {
+        setUploadStatus(
+          'AR не поддерживается этим устройством/браузером: нужен WebXR immersive-ar (например, Chrome на Android)',
+          'warning',
+        );
+      }
+    });
+  });
+}
+
 function setupCompare(): void {
   btnCompare.addEventListener('click', () => {
     const on = !viewer.isCompareMode();

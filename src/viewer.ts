@@ -37,6 +37,7 @@ import {
 } from './model-prepare';
 import { classifyPartByPosition } from './part-position';
 import { computeClipConstant } from './clipping';
+import { ArSession } from './ar-mode';
 
 // Ускорение рейкастов через BVH: без этого клик по тяжёлой геометрии
 // перебирает все треугольники и занимает сотни миллисекунд.
@@ -111,6 +112,8 @@ export interface ViewerOptions {
   onPartSelect?: (partId: string | null) => void;
   /** Вызывается после ручного перемещения привязки hotspot (редактор меток) */
   onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
+  /** Уведомление о старте/завершении AR-сессии (WebXR) — для подсветки кнопки. */
+  onArStateChange?: (active: boolean) => void;
 }
 
 const HIGHLIGHT_COLOR = 0x4f7396;
@@ -139,6 +142,8 @@ export class Viewer {
   private readonly hotspots: Hotspot[] = [];
   private readonly onPartSelect: (partId: string | null) => void;
   private onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
+  private onArStateChange?: (active: boolean) => void;
+  private arSession: ArSession | null = null;
   private modelRoot: THREE.Object3D | null = null;
   private selectedPartId: string | null = null;
   private needsRender = true;
@@ -186,6 +191,7 @@ export class Viewer {
     this.container = container;
     this.onPartSelect = options.onPartSelect ?? (() => undefined);
     this.onAnchorsChange = options.onAnchorsChange;
+    this.onArStateChange = options.onArStateChange;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -1118,8 +1124,36 @@ export class Viewer {
     this.onPartSelect(partId);
   }
 
+  /** Запускает AR-сессию WebXR (immersive-ar). Возвращает false, если не поддерживается. */
+  async startAR(): Promise<boolean> {
+    if (this.arSession?.isActive()) return true;
+    const session = new ArSession(this.renderer, this.scene, this.camera, () => this.modelRoot, {
+      onEnd: () => {
+        this.arSession = null;
+        this.container.classList.remove('ar-active');
+        this.onArStateChange?.(false);
+        this.requestRender();
+      },
+    });
+    const ok = await session.start();
+    if (!ok) return false;
+    this.arSession = session;
+    this.container.classList.add('ar-active');
+    this.onArStateChange?.(true);
+    return true;
+  }
+
+  stopAR(): void {
+    this.arSession?.stop();
+  }
+
+  isArActive(): boolean {
+    return this.arSession?.isActive() ?? false;
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.stopAR();
     this.resizeObserver.disconnect();
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointermove', this.handlePointerMove);
@@ -1157,6 +1191,8 @@ export class Viewer {
     requestAnimationFrame(this.loop);
     // при демпфировании update() возбуждает 'change' -> requestRender()
     this.controls.update();
+    // в AR-сессии кадры рендерит сам WebXR (session.requestAnimationFrame внутри ArSession)
+    if (this.isArActive()) return;
     if (this.flight) this.advanceFlight(performance.now());
     if (this.exploded !== this.explodedTarget) this.advanceExplosion(performance.now());
     if (this.needsRender) {
