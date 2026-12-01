@@ -230,7 +230,9 @@ test('рулетка: 2 клика по модели дают замер в мм
 test('заметка к детали: сохраняется в localStorage и подставляется после reload', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
-  await page.locator('.hotspot', { hasText: 'Руль' }).click();
+  // выбираем деталь через список (хотспот на экране движется при damping — клик по нему нестабилен)
+  const handlebarItem = page.locator('#parts-list li').filter({ hasText: /^Руль$/ });
+  await handlebarItem.click();
   await page.getByTestId('note-text').fill('проверить болты после 100 км');
   await page.getByTestId('note-url').fill('https://example.com/rulevaya');
   await page.getByTestId('note-save').click();
@@ -240,7 +242,7 @@ test('заметка к детали: сохраняется в localStorage и 
 
   await page.reload();
   await waitForModel(page);
-  await page.locator('.hotspot', { hasText: 'Руль' }).click();
+  await page.locator('#parts-list li').filter({ hasText: /^Руль$/ }).click();
   await expect(page.getByTestId('note-text')).toHaveValue('проверить болты после 100 км');
   await expect(page.getByTestId('note-url')).toHaveValue('https://example.com/rulevaya');
 });
