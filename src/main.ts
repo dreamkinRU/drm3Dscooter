@@ -238,6 +238,20 @@ const viewer = new Viewer(container, {
 // доступ к viewer из консоли/e2e
 (window as unknown as { __viewer: Viewer }).__viewer = viewer;
 
+/** Режимы кнопки «Название»: hidden — не показывать, visible — показать, edit — редактировать привязку. */
+type LabelsMode = 'hidden' | 'visible' | 'edit';
+const LABELS_NEXT: Record<LabelsMode, LabelsMode> = { visible: 'edit', edit: 'hidden', hidden: 'visible' };
+let labelsMode: LabelsMode = 'visible';
+
+function applyLabelsMode(mode: LabelsMode): void {
+  labelsMode = mode;
+  viewer.setLabelsVisible(mode !== 'hidden');
+  viewer.setHotspotEditMode(mode === 'edit');
+  btnLabels.classList.toggle('active', mode !== 'hidden');
+  btnLabels.classList.toggle('edit', mode === 'edit');
+}
+
+
 const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
 const EXPLODE_STORAGE_KEY = 'drm3dscooter.explode';
 const NOTES_STORAGE_KEY = 'drm3dscooter.notes';
@@ -541,19 +555,6 @@ function setupCompare(): void {
         setUploadStatus(`Не удалось загрузить модель B${detail}`, 'error');
       });
   });
-}
-
-/** Режимы кнопки «Название»: hidden — не показывать, visible — показать, edit — редактировать привязку. */
-type LabelsMode = 'hidden' | 'visible' | 'edit';
-const LABELS_NEXT: Record<LabelsMode, LabelsMode> = { visible: 'edit', edit: 'hidden', hidden: 'visible' };
-let labelsMode: LabelsMode = 'visible';
-
-function applyLabelsMode(mode: LabelsMode): void {
-  labelsMode = mode;
-  viewer.setLabelsVisible(mode !== 'hidden');
-  viewer.setHotspotEditMode(mode === 'edit');
-  btnLabels.classList.toggle('active', mode !== 'hidden');
-  btnLabels.classList.toggle('edit', mode === 'edit');
 }
 
 function setupViewerToolbar(): void {
