@@ -56,6 +56,7 @@ const btnSnapshotEl = document.querySelector<HTMLButtonElement>('#btn-snapshot')
 const btnResetCameraEl = document.querySelector<HTMLButtonElement>('#btn-reset-camera');
 const btnRotateEl = document.querySelector<HTMLButtonElement>('#btn-rotate');
 const btnLabelsEl = document.querySelector<HTMLButtonElement>('#btn-labels');
+const btnMeasureEl = document.querySelector<HTMLButtonElement>('#btn-measure');
 
 if (
   !container ||
@@ -87,7 +88,8 @@ if (
   !btnSnapshotEl ||
   !btnResetCameraEl ||
   !btnRotateEl ||
-  !btnLabelsEl
+  !btnLabelsEl ||
+  !btnMeasureEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
@@ -128,6 +130,7 @@ const btnSnapshot = btnSnapshotEl;
 const btnResetCamera = btnResetCameraEl;
 const btnRotate = btnRotateEl;
 const btnLabels = btnLabelsEl;
+const btnMeasure = btnMeasureEl;
 const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
@@ -162,6 +165,37 @@ const viewer = new Viewer(container, {
 
 const LIGHTING_STORAGE_KEY = 'drm3dscooter.lighting';
 const EXPLODE_STORAGE_KEY = 'drm3dscooter.explode';
+const NOTES_STORAGE_KEY = 'drm3dscooter.notes';
+
+interface PartNote {
+  text: string;
+  url: string;
+}
+
+/** Ключ заметок привязан к имени файла модели (у дефолтной — 'scooter.glb'). */
+function modelKey(): string {
+  return currentUploadedFile?.name ?? 'scooter.glb';
+}
+
+function loadNotes(): Record<string, PartNote> {
+  try {
+    return JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) ?? '{}') as Record<string, PartNote>;
+  } catch {
+    return {};
+  }
+}
+
+function saveNote(partId: string, note: PartNote): void {
+  const all = loadNotes();
+  const key = `${modelKey()}::${partId}`;
+  if (note.text || note.url) all[key] = note;
+  else delete all[key];
+  try {
+    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
+  }
+}
 
 function loadExplodeSettings(): ExplodeSettings {
   try {
@@ -249,8 +283,15 @@ function setupHotkeys(): void {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Escape' && viewer.isMeasureMode()) {
+      viewer.setMeasureMode(false);
+      btnMeasure.classList.remove('active');
+      return;
+    }
     const key = event.key.toLowerCase();
-    if (key === 'e') {
+    if (key === 'm') {
+      btnMeasure.click();
+    } else if (key === 'e') {
       explodeRange.value = Number(explodeRange.value) === 0 ? '100' : '0';
       explodeRange.dispatchEvent(new Event('input'));
     } else if (key === 'c') {
@@ -349,6 +390,11 @@ function setupViewerToolbar(): void {
     btnLabels.classList.toggle('active', hidden);
   });
   btnLabels.classList.add('active');
+  btnMeasure.addEventListener('click', () => {
+    const on = !viewer.isMeasureMode();
+    viewer.setMeasureMode(on);
+    btnMeasure.classList.toggle('active', on);
+  });
 }
 
 function setupClipping(): void {
@@ -796,4 +842,46 @@ function renderDetails(partId: string | null): void {
     badge.textContent = `Артикул: ${part.articul}`;
     detailsView.appendChild(badge);
   }
+
+  // заметка пользователя к детали (текст + ссылка), хранится в localStorage
+  const saved = loadNotes()[`${modelKey()}::${partId}`];
+  if (saved?.text || saved?.url) {
+    const savedEl = document.createElement('p');
+    savedEl.className = 'note-saved';
+    savedEl.dataset.testid = 'note-saved';
+    savedEl.textContent = saved.text ?? '';
+    if (saved.url) {
+      const link = document.createElement('a');
+      link.href = saved.url;
+      link.textContent = saved.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      savedEl.append(document.createElement('br'), link);
+    }
+    detailsView.appendChild(savedEl);
+  }
+  const noteText = document.createElement('textarea');
+  noteText.id = 'note-text';
+  noteText.dataset.testid = 'note-text';
+  noteText.className = 'note-input';
+  noteText.rows = 3;
+  noteText.placeholder = 'Заметка к детали…';
+  noteText.value = saved?.text ?? '';
+  const noteUrl = document.createElement('input');
+  noteUrl.type = 'url';
+  noteUrl.id = 'note-url';
+  noteUrl.dataset.testid = 'note-url';
+  noteUrl.className = 'note-input';
+  noteUrl.placeholder = 'Ссылка (артикул, магазин)…';
+  noteUrl.value = saved?.url ?? '';
+  const noteSave = document.createElement('button');
+  noteSave.type = 'button';
+  noteSave.id = 'note-save';
+  noteSave.dataset.testid = 'note-save';
+  noteSave.textContent = 'Сохранить заметку';
+  noteSave.addEventListener('click', () => {
+    saveNote(partId, { text: noteText.value.trim(), url: noteUrl.value.trim() });
+    renderDetails(partId);
+  });
+  detailsView.append(noteText, noteUrl, noteSave);
 }

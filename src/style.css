@@ -524,7 +524,68 @@ body {
   background: var(--accent-soft);
 }
 
-#viewer-container.hotspots-hidden .hotspot {
+#viewer-container.hotspots-hidden .measure-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 11px;
+  font-family: ui-monospace, Menlo, monospace;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.note-input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg-raise);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.note-saved {
+  margin: 8px 0 0;
+  padding: 8px;
+  font-size: 12px;
+  background: var(--bg-raise);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.note-saved a {
+  color: var(--accent);
+}
+
+#note-save {
+  margin-top: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-raise);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+#note-save:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.hotspot {
   visibility: hidden;
 }
 

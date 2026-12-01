@@ -68,6 +68,13 @@ interface Hotspot {
   element: HTMLButtonElement;
 }
 
+interface Measurement {
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  line: THREE.Line;
+  label: HTMLDivElement;
+}
+
 interface CameraFlight {
   fromPosition: THREE.Vector3;
   toPosition: THREE.Vector3;
@@ -145,6 +152,9 @@ export class Viewer {
   private readonly modelBox = new THREE.Box3();
   private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   private clipT = 0;
+  private measureMode = false;
+  private readonly measurePoints: THREE.Vector3[] = [];
+  private readonly measurements: Measurement[] = [];
   private ktx2Loader: KTX2Loader | null = null;
   private lighting: LightingSettings = { ...DEFAULT_LIGHTING };
   private readonly keyLight = new THREE.DirectionalLight(0xffffff, DEFAULT_LIGHTING.key);
@@ -330,6 +340,7 @@ export class Viewer {
     for (const hotspot of this.hotspots) hotspot.element.remove();
     this.hotspots.length = 0;
     this.pickables.length = 0;
+    this.clearMeasurements();
     this.parts.clear();
     this.allMeshes = [];
     this.clipT = 0;
@@ -642,6 +653,94 @@ export class Viewer {
     return this.clipT;
   }
 
+  /** Режим «рулетки»: клики по модели ставят точки, каждые 2 точки дают замер (1 ед. сцены = 1 м). */
+  setMeasureMode(on: boolean): void {
+    this.measureMode = on;
+    if (!on) this.measurePoints.length = 0;
+    this.renderer.domElement.style.cursor = on ? 'crosshair' : '';
+    this.requestRender();
+  }
+
+  isMeasureMode(): boolean {
+    return this.measureMode;
+  }
+
+  getMeasurements(): { distanceMm: number }[] {
+    return this.measurements.map((m) => ({ distanceMm: m.a.distanceTo(m.b) * 1000 }));
+  }
+
+  clearMeasurements(): void {
+    for (const m of this.measurements) {
+      this.scene.remove(m.line);
+      m.line.geometry.dispose();
+      (m.line.material as THREE.Material).dispose();
+      m.label.remove();
+    }
+    this.measurements.length = 0;
+    this.measurePoints.length = 0;
+    this.requestRender();
+  }
+
+  private handleMeasureClick(event: MouseEvent): void {
+    this.updatePointer(event);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.modelRoot
+      ? this.raycaster
+          .intersectObjects(this.modelRoot.children, true)
+          .filter((h) => (h.object as THREE.Mesh).isMesh)
+      : [];
+    if (hits.length === 0) return;
+    this.measurePoints.push(hits[0].point.clone());
+    if (this.measurePoints.length >= 2) {
+      const [a, b] = this.measurePoints.splice(0, 2);
+      this.addMeasurement(a, b);
+    }
+    this.requestRender();
+  }
+
+  private addMeasurement(a: THREE.Vector3, b: THREE.Vector3): void {
+    const geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x9db4cc }));
+    this.scene.add(line);
+    const label = document.createElement('div');
+    label.className = 'measure-label';
+    label.dataset.testid = 'measure-label';
+    label.textContent = `${(a.distanceTo(b) * 1000).toFixed(0)} мм`;
+    label.title = 'Нажмите, чтобы удалить замер';
+    const measurement: Measurement = { a, b, line, label };
+    label.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.removeMeasurement(measurement);
+    });
+    this.container.appendChild(label);
+    this.measurements.push(measurement);
+    this.requestRender();
+  }
+
+  private removeMeasurement(m: Measurement): void {
+    const i = this.measurements.indexOf(m);
+    if (i >= 0) this.measurements.splice(i, 1);
+    this.scene.remove(m.line);
+    m.line.geometry.dispose();
+    (m.line.material as THREE.Material).dispose();
+    m.label.remove();
+    this.requestRender();
+  }
+
+  private updateMeasurementLabels(): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const mid = new THREE.Vector3();
+    for (const m of this.measurements) {
+      mid.addVectors(m.a, m.b).multiplyScalar(0.5).project(this.camera);
+      const inFront = mid.z < 1;
+      m.label.classList.toggle('hotspot-hidden', !inFront);
+      if (!inFront) continue;
+      const x = ((mid.x + 1) / 2) * rect.width;
+      const y = ((1 - mid.y) / 2) * rect.height;
+      m.label.style.transform = `translate(-50%, -120%) translate(${x}px, ${y}px)`;
+    }
+  }
+
   /** Разводит зарегистрированные детали от центра модели на exploded * EXPLODED_SPREAD и обновляет хотспоты. */
   private applyExploded(): void {
     // двигаем ВСЕ меши: деталь целиком (если распознана) или каждый нераспознанный меш сам по себе
@@ -752,6 +851,7 @@ export class Viewer {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
       this.updateHotspots();
+      this.updateMeasurementLabels();
     }
   };
 
@@ -878,12 +978,20 @@ export class Viewer {
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     this.updatePointer(event);
+    if (this.measureMode) {
+      this.renderer.domElement.style.cursor = 'crosshair';
+      return;
+    }
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.pickables, false);
     this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
   };
 
   private readonly handleClick = (event: MouseEvent): void => {
+    if (this.measureMode) {
+      this.handleMeasureClick(event);
+      return;
+    }
     // Игнорируем клики, которые на самом деле конец вращения камеры
     if (
       this.pointerDownAt &&

@@ -176,6 +176,67 @@ test('экспорт взрыв-схемы в .glb (текущее развед�
   await expect(page.getByTestId('explode-value')).toHaveText('100%');
 });
 
+test('рулетка: 2 клика по модели дают замер в мм, M/Escape — вкл/выкл режима', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.getByTestId('btn-measure').click();
+  let mode = await page.evaluate(() =>
+    (window as unknown as { __viewer: { isMeasureMode(): boolean } }).__viewer.isMeasureMode(),
+  );
+  expect(mode).toBe(true);
+
+  const box = await page.getByTestId('viewer').boundingBox();
+  expect(box).not.toBeNull();
+  const cx = box!.x + box!.width / 2;
+  const cy = box!.y + box!.height / 2;
+  await page.mouse.click(cx, cy - 40);
+  await page.mouse.click(cx, cy + 40);
+  await expect(page.locator('.measure-label')).toHaveCount(1);
+  await expect(page.locator('.measure-label')).toHaveText(/^\d+ мм$/);
+  const count = await page.evaluate(() =>
+    (window as unknown as { __viewer: { getMeasurements(): unknown[] } }).__viewer.getMeasurements().length,
+  );
+  expect(count).toBe(1);
+
+  // M выключает режим
+  await page.keyboard.press('m');
+  mode = await page.evaluate(() =>
+    (window as unknown as { __viewer: { isMeasureMode(): boolean } }).__viewer.isMeasureMode(),
+  );
+  expect(mode).toBe(false);
+
+  // Escape тоже выключает
+  await page.getByTestId('btn-measure').click();
+  await page.keyboard.press('Escape');
+  mode = await page.evaluate(() =>
+    (window as unknown as { __viewer: { isMeasureMode(): boolean } }).__viewer.isMeasureMode(),
+  );
+  expect(mode).toBe(false);
+
+  // клик по лейблу удаляет замер
+  await page.locator('.measure-label').click();
+  await expect(page.locator('.measure-label')).toHaveCount(0);
+});
+
+test('заметка к детали: сохраняется в localStorage и подставляется после reload', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.locator('.hotspot', { hasText: 'Руль' }).click();
+  await page.getByTestId('note-text').fill('проверить болты после 100 км');
+  await page.getByTestId('note-url').fill('https://example.com/rulevaya');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-saved')).toContainText('проверить болты');
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.notes'));
+  expect(stored ?? '').toContain('scooter.glb::');
+
+  await page.reload();
+  await waitForModel(page);
+  await page.locator('.hotspot', { hasText: 'Руль' }).click();
+  await expect(page.getByTestId('note-text')).toHaveValue('проверить болты после 100 км');
+  await expect(page.getByTestId('note-url')).toHaveValue('https://example.com/rulevaya');
+});
+
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
   const wasm = await page.request.get('vendor/basis/basis_transcoder.wasm');
   expect(wasm.ok()).toBe(true);
