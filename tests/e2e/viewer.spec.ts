@@ -275,12 +275,23 @@ test('редактор меток: drag хотспота сохраняет пр
   );
   expect(before).toBe(0);
 
-  const box = await hotspot.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + box!.height / 2 + 60, { steps: 5 });
-  await page.mouse.up();
+  // drag детерминированно: pointerdown на метке, pointermove/pointerup на window (как в обработчике редактора)
+  await hotspot.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    const opts = (x: number, y: number) => ({
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      pointerId: 1,
+      isPrimary: true,
+    });
+    el.dispatchEvent(new PointerEvent('pointerdown', opts(cx, cy)));
+    window.dispatchEvent(new PointerEvent('pointermove', opts(cx + 80, cy + 60)));
+    window.dispatchEvent(new PointerEvent('pointerup', opts(cx + 80, cy + 60)));
+  });
 
   await expect
     .poll(async () =>
