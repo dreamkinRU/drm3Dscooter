@@ -7,6 +7,7 @@ import {
   setDoubleSided,
   splitByMaterial,
   TARGET_MAX_SIZE,
+  tightMeshBox,
 } from '../../src/model-prepare';
 
 function makeMesh(withNormals: boolean): THREE.Mesh {
@@ -155,5 +156,56 @@ describe('liftBlackMaterials', () => {
     liftBlackMaterials(root);
     expect(withMap.color.getHex()).toBe(0x000000);
     expect(colored.color.getHex()).toBe(0x303030);
+  });
+});
+
+describe('tightMeshBox', () => {
+  // одна общая геометрия из двух разнесённых «кубиков», два sub-меша с разными индексами — как после splitByMaterial
+  function makeSplitMeshes() {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array([
+      // кубик A: x в [0..1]
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0,
+      // кубик B: x в [10..11]
+      10, 0, 0, 11, 0, 0, 10, 1, 0, 11, 1, 0,
+    ]);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex([0, 1, 2, 3, 4, 5, 6, 7]);
+    const meshA = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+    meshA.geometry = geo.clone();
+    meshA.geometry.setIndex([0, 1, 2, 3]);
+    const meshB = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+    meshB.geometry = geo.clone();
+    meshB.geometry.setIndex([4, 5, 6, 7]);
+    const root = new THREE.Group();
+    root.add(meshA, meshB);
+    root.updateMatrixWorld(true);
+    return { meshA, meshB };
+  }
+
+  it('bbox sub-меша — только по его индексам, не вся геометрия', () => {
+    const { meshA, meshB } = makeSplitMeshes();
+    const boxA = tightMeshBox(meshA);
+    const boxB = tightMeshBox(meshB);
+    expect(boxA.min.x).toBeCloseTo(0, 5);
+    expect(boxA.max.x).toBeCloseTo(1, 5);
+    expect(boxB.min.x).toBeCloseTo(10, 5);
+    expect(boxB.max.x).toBeCloseTo(11, 5);
+    // центр детали A — у кубика A, а не в середине всей модели (это и была «куча у руля»)
+    expect(boxA.getCenter(new THREE.Vector3()).x).toBeCloseTo(0.5, 5);
+  });
+
+  it('учитывает matrixWorld меша', () => {
+    const { meshA } = makeSplitMeshes();
+    meshA.position.set(5, 0, 0);
+    meshA.updateMatrixWorld(true);
+    const box = tightMeshBox(meshA);
+    expect(box.min.x).toBeCloseTo(5, 5);
+    expect(box.max.x).toBeCloseTo(6, 5);
+  });
+
+  it('без position-атрибута — пустой box', () => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    expect(tightMeshBox(mesh).isEmpty()).toBe(true);
   });
 });

@@ -107,6 +107,72 @@ test('настройки взрыв-схемы: режим направлени�
   expect(JSON.parse(stored ?? '{}')).toEqual({ mode: 'vertical', strength: 1.5 });
 });
 
+test('хотспоты не накладываются друг на друга (de-clutter)', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const positions = await page.evaluate(() => {
+    return Array.from(document.querySelectorAll('.hotspot:not(.hotspot-hidden)')).map((el) => {
+      const t = (el as HTMLElement).style.transform;
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(t);
+      return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : null;
+    });
+  });
+  const pts = positions.filter((p): p is { x: number; y: number } => p !== null);
+  expect(pts.length).toBeGreaterThan(1);
+  for (let i = 0; i < pts.length; i += 1) {
+    for (let j = i + 1; j < pts.length; j += 1) {
+      const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+      expect(d).toBeGreaterThanOrEqual(20);
+    }
+  }
+});
+
+test('клавиатурная навигация: E — взрыв, L — подписи, C — сечение, стрелки по списку деталей', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.keyboard.press('e');
+  await expect(page.getByTestId('explode-value')).toHaveText('100%');
+  await page.keyboard.press('e');
+  await expect(page.getByTestId('explode-value')).toHaveText('0%');
+
+  await page.keyboard.press('l');
+  await expect(page.getByTestId('viewer')).toHaveClass(/hotspots-hidden/);
+  await page.keyboard.press('l');
+  await expect(page.getByTestId('viewer')).not.toHaveClass(/hotspots-hidden/);
+
+  await page.keyboard.press('c');
+  await expect(page.getByTestId('clip-value')).toHaveText('50%');
+  await page.keyboard.press('c');
+  await expect(page.getByTestId('clip-value')).toHaveText('0%');
+
+  // в фокусе input — горячие клавиши не срабатывают
+  await page.getByTestId('parts-filter').press('e');
+  await expect(page.getByTestId('explode-value')).toHaveText('0%');
+
+  // навигация по списку деталей стрелками
+  const items = page.locator('#parts-list li');
+  await expect(items).not.toHaveCount(0);
+  await items.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toHaveClass(/active/);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#part=/);
+});
+
+test('экспорт взрыв-схемы в .glb (текущее разведённое состояние)', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('explode-range').fill('100');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('explode-export').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/-exploded\.glb$/);
+  // после экспорта состояние взрыва не сбросилось
+  await expect(page.getByTestId('explode-value')).toHaveText('100%');
+});
+
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
   const wasm = await page.request.get('vendor/basis/basis_transcoder.wasm');
   expect(wasm.ok()).toBe(true);

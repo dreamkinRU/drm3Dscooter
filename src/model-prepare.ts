@@ -90,6 +90,25 @@ export function splitByMaterial(root: THREE.Object3D): void {
 }
 
 /**
+ * Плотный bbox одного меша с учётом его индекса: для sub-мешей после splitByMaterial
+ * атрибуты общие, а индекс — только «свои» треугольники. Без этого Box3.setFromObject
+ * даёт bbox всей исходной геометрии, и все hotspot-я детали съезжают в одну точку.
+ */
+export function tightMeshBox(mesh: THREE.Mesh, target: THREE.Box3 = new THREE.Box3()): THREE.Box3 {
+  target.makeEmpty();
+  const pos = mesh.geometry.getAttribute('position');
+  if (!pos) return target;
+  const index = mesh.geometry.getIndex();
+  const count = index ? index.count : pos.count;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < count; i += 1) {
+    v.fromBufferAttribute(pos, index ? index.getX(i) : i);
+    target.expandByPoint(v.applyMatrix4(mesh.matrixWorld));
+  }
+  return target;
+}
+
+/**
  * Некоторые модели (OBJ/FBX без текстур) имеют материалы с чёрным diffuse и без map —
  * на тёмном фоне они сливаются с фоном. Поднимаем такой цвет до тёмно-серого.
  */

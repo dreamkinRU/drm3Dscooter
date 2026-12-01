@@ -35,6 +35,7 @@ const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
 const explodeModeEl = document.querySelector<HTMLSelectElement>('#explode-mode');
 const explodeStrengthEl = document.querySelector<HTMLInputElement>('#explode-strength');
 const explodeStrengthValueEl = document.querySelector<HTMLElement>('#explode-strength-value');
+const explodeExportEl = document.querySelector<HTMLButtonElement>('#explode-export');
 const clipRangeEl = document.querySelector<HTMLInputElement>('#clip-range');
 const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
@@ -72,6 +73,7 @@ if (
   !explodeModeEl ||
   !explodeStrengthEl ||
   !explodeStrengthValueEl ||
+  !explodeExportEl ||
   !clipRangeEl ||
   !clipValueEl ||
   !appVersionEl ||
@@ -112,6 +114,7 @@ const explodeHint = explodeHintEl;
 const explodeMode = explodeModeEl;
 const explodeStrength = explodeStrengthEl;
 const explodeStrengthValue = explodeStrengthValueEl;
+const explodeExport = explodeExportEl;
 const clipRange = clipRangeEl;
 const clipValue = clipValueEl;
 const lightInputs = lightingEls as Record<keyof LightingSettings, HTMLInputElement>;
@@ -194,6 +197,7 @@ setupCatalog();
 setupViewerToolbar();
 setupPartsFilter();
 setupClipping();
+setupHotkeys();
 void loadModel();
 
 function setupExplode(): void {
@@ -220,6 +224,46 @@ function setupExplode(): void {
   };
   explodeMode.addEventListener('change', applyExplodeSettings);
   explodeStrength.addEventListener('input', applyExplodeSettings);
+
+  // экспорт текущего состояния взрыв-схемы в .glb (позиции мешей уже сдвинуты)
+  explodeExport.addEventListener('click', () => {
+    void viewer.exportGLB({ keepExploded: true }).then((blob) => {
+      const base = (currentUploadedFile?.name ?? 'scooter.glb').replace(/\.[^.]+$/, '');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${base}-exploded.glb`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
+  });
+}
+
+/** Горячие клавиши: E — взрыв, C — сечение, L — подписи, R — камера, S — снимок. */
+function setupHotkeys(): void {
+  window.addEventListener('keydown', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+    ) {
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'e') {
+      explodeRange.value = Number(explodeRange.value) === 0 ? '100' : '0';
+      explodeRange.dispatchEvent(new Event('input'));
+    } else if (key === 'c') {
+      clipRange.value = Number(clipRange.value) === 0 ? '50' : '0';
+      clipRange.dispatchEvent(new Event('input'));
+    } else if (key === 'l') {
+      btnLabels.click();
+    } else if (key === 'r') {
+      viewer.resetCamera();
+    } else if (key === 's') {
+      btnSnapshot.click();
+    }
+  });
 }
 
 /** Подсказка под слайдером: сколько деталей распознано (иначе разъедутся отдельные меши). */
@@ -528,9 +572,39 @@ function buildPartsList(): void {
     const li = document.createElement('li');
     li.dataset.partId = part.id;
     li.textContent = part.name;
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
     li.addEventListener('click', () => viewer.selectPart(part.id, { focus: true }));
     listView.appendChild(li);
   }
+  // стрелки/Home/End — перемещение по списку, Enter — выбрать и навести камеру
+  listView.addEventListener('keydown', (event) => {
+    const items = (Array.from(listView.children) as HTMLElement[]).filter(
+      (li) => li.style.display !== 'none',
+    );
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next = -1;
+    if (event.key === 'ArrowDown') next = current < 0 ? 0 : Math.min(current + 1, items.length - 1);
+    else if (event.key === 'ArrowUp') next = current < 0 ? items.length - 1 : Math.max(current - 1, 0);
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'Enter' || event.key === ' ') {
+      const li = document.activeElement as HTMLElement | null;
+      if (li?.dataset.partId) {
+        event.preventDefault();
+        viewer.selectPart(li.dataset.partId, { focus: true });
+      }
+      return;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const li = items[next];
+    if (li) {
+      li.focus();
+      if (li.dataset.partId) viewer.selectPart(li.dataset.partId, { focus: false });
+    }
+  });
 }
 
 function setupUpload(): void {

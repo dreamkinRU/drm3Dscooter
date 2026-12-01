@@ -36,6 +36,7 @@
             <label class="hint" for="explode-strength">Сила <span id="explode-strength-value" data-testid="explode-strength-value">100%</span></label>
             <input id="explode-strength" data-testid="explode-strength" type="range" min="25" max="200" value="100" />
           </div>
+          <button id="explode-export" type="button" data-testid="explode-export">Экспорт взрыва (.glb)</button>
         </div>
         <div id="clip-block">
           <label class="hint" for="clip-range">Сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
@@ -81,10 +82,10 @@
       </aside>
       <main id="viewer-container" data-testid="viewer">
         <div id="viewer-toolbar">
-          <button id="btn-snapshot" type="button" data-testid="btn-snapshot" title="Снимок PNG">📷 Снимок</button>
-          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" title="Сбросить камеру">🎯 Камера</button>
+          <button id="btn-snapshot" type="button" data-testid="btn-snapshot" title="Снимок PNG (S)">📷 Снимок</button>
+          <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" title="Сбросить камеру (R)">🎯 Камера</button>
           <button id="btn-rotate" type="button" data-testid="btn-rotate" title="Автовращение">🔄 Вращение</button>
-          <button id="btn-labels" type="button" data-testid="btn-labels" title="Подписи деталей">🏷 Подписи</button>
+          <button id="btn-labels" type="button" data-testid="btn-labels" title="Подписи деталей (L)">🏷 Подписи</button>
         </div>
       </main>
       <section id="part-details" data-testid="part-details">

@@ -33,6 +33,7 @@ import {
   normalizeModelScale,
   setDoubleSided,
   splitByMaterial,
+  tightMeshBox,
 } from './model-prepare';
 import { classifyPartByPosition } from './part-position';
 import { computeClipConstant } from './clipping';
@@ -271,22 +272,26 @@ export class Viewer {
    * Экспорт текущей модели в .glb (binary) — для конвертации в каталоге.
    * Перед экспортом сбрасываем взрыв-схему и позиции мешей в базовые.
    */
-  async exportGLB(): Promise<Blob> {
+  async exportGLB(options: { keepExploded?: boolean } = {}): Promise<Blob> {
     if (!this.modelRoot) throw new Error('Нет загруженной модели');
     const savedExploded = this.exploded;
     const savedTarget = this.explodedTarget;
-    this.exploded = 0;
-    this.explodedTarget = 0;
-    this.applyExploded();
+    if (!options.keepExploded) {
+      this.exploded = 0;
+      this.explodedTarget = 0;
+      this.applyExploded();
+    }
     try {
       const exporter = new GLTFExporter();
       const buffer = (await exporter.parseAsync(this.modelRoot, { binary: true })) as ArrayBuffer;
       return new Blob([buffer], { type: 'model/gltf-binary' });
     } finally {
-      this.exploded = savedExploded;
-      this.explodedTarget = savedTarget;
-      this.applyExploded();
-      this.requestRender();
+      if (!options.keepExploded) {
+        this.exploded = savedExploded;
+        this.explodedTarget = savedTarget;
+        this.applyExploded();
+        this.requestRender();
+      }
     }
   }
 
@@ -508,8 +513,9 @@ export class Viewer {
       if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
     });
     // общий bbox модели — нужен для позиционного распознавания нераспознанных мешей
+    root.updateMatrixWorld(true);
     const modelBox = new THREE.Box3();
-    for (const mesh of meshes) modelBox.expandByObject(mesh);
+    for (const mesh of meshes) modelBox.union(tightMeshBox(mesh));
     this.modelBox.copy(modelBox);
 
     // все меши участвуют во взрыв-схеме: базовые position/center кэшируем сразу
@@ -519,9 +525,7 @@ export class Viewer {
         mesh.userData.basePosition = (mesh.position as THREE.Vector3).clone();
       }
       if (!mesh.userData.baseCenter) {
-        mesh.userData.baseCenter = new THREE.Box3()
-          .setFromObject(mesh)
-          .getCenter(new THREE.Vector3());
+        mesh.userData.baseCenter = tightMeshBox(mesh).getCenter(new THREE.Vector3());
       }
     }
 
@@ -531,7 +535,7 @@ export class Viewer {
         this.detectPartId(catalog, mesh);
       // фолбэк «по модели»: деталь определяем по её положению (верх -> руль, низ спереди -> колесо, ...)
       if (!partId && options.positional !== false && catalog && !modelBox.isEmpty()) {
-        const guess = classifyPartByPosition(new THREE.Box3().setFromObject(mesh), modelBox);
+        const guess = classifyPartByPosition(tightMeshBox(mesh), modelBox);
         if (guess && catalog[guess]) partId = guess;
       }
       if (!partId) continue;
@@ -567,7 +571,7 @@ export class Viewer {
 
     for (const part of this.parts.values()) {
       part.bbox.makeEmpty();
-      for (const mesh of part.meshes) part.bbox.expandByObject(mesh);
+      for (const mesh of part.meshes) part.bbox.union(tightMeshBox(mesh));
       part.bbox.getCenter(part.center);
       part.baseCenter.copy(part.center);
       part.baseBBox.copy(part.bbox);
@@ -909,13 +913,26 @@ export class Viewer {
   private updateHotspots(): void {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const projected = new THREE.Vector3();
+    // сначала проецируем все anchor, потом разводим метки на экране, чтобы не накладывались
+    const visible: { hotspot: Hotspot; x: number; y: number }[] = [];
     for (const hotspot of this.hotspots) {
       projected.copy(hotspot.anchor).project(this.camera);
       const inFront = projected.z < 1;
       hotspot.element.classList.toggle('hotspot-hidden', !inFront);
       if (!inFront) continue;
-      const x = ((projected.x + 1) / 2) * rect.width;
-      const y = ((1 - projected.y) / 2) * rect.height;
+      visible.push({
+        hotspot,
+        x: ((projected.x + 1) / 2) * rect.width,
+        y: ((1 - projected.y) / 2) * rect.height,
+      });
+    }
+    // de-clutter: сортируем по y и разводим вертикально с минимальным зазором (высота метки ~24px)
+    const MIN_GAP = 26;
+    visible.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 1; i < visible.length; i += 1) {
+      if (visible[i].y - visible[i - 1].y < MIN_GAP) visible[i].y = visible[i - 1].y + MIN_GAP;
+    }
+    for (const { hotspot, x, y } of visible) {
       hotspot.element.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
     }
   }
