@@ -247,6 +247,64 @@ test('заметка к детали: сохраняется в localStorage и 
   await expect(page.getByTestId('note-url')).toHaveValue('https://example.com/rulevaya');
 });
 
+test('редактор меток: drag хотспота сохраняет привязку в localStorage и применяется после reload', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  await page.getByTestId('btn-edit-hotspots').click();
+  const editMode = await page.evaluate(() =>
+    (window as unknown as { __viewer: { isHotspotEditMode(): boolean } }).__viewer.isHotspotEditMode(),
+  );
+  expect(editMode).toBe(true);
+
+  const hotspot = page.locator('.hotspot').first();
+  // ждём, пока метка перестанет двигаться (damping камеры), без фиксированных таймаутов
+  await expect
+    .poll(async () => {
+      const t1 = await hotspot.evaluate((el) => (el as HTMLElement).style.transform);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const t2 = await hotspot.evaluate((el) => (el as HTMLElement).style.transform);
+      return t1 === t2;
+    })
+    .toBe(true);
+
+  const before = await page.evaluate(() =>
+    Object.keys(
+      (window as unknown as { __viewer: { getAnchorOverrides(): Record<string, unknown> } }).__viewer.getAnchorOverrides(),
+    ).length,
+  );
+  expect(before).toBe(0);
+
+  const box = await hotspot.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + box!.height / 2 + 60, { steps: 5 });
+  await page.mouse.up();
+
+  await expect
+    .poll(async () =>
+      await page.evaluate(() =>
+        Object.keys(
+          (window as unknown as { __viewer: { getAnchorOverrides(): Record<string, unknown> } }).__viewer.getAnchorOverrides(),
+        ).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(1);
+  const stored = await page.evaluate(() => localStorage.getItem('drm3dscooter.anchors'));
+  expect(stored ?? '').toContain('scooter.glb');
+
+  // после reload сохранённая привязка применяется автоматически
+  await page.reload();
+  await waitForModel(page);
+  const after = await page.evaluate(() =>
+    Object.keys(
+      (window as unknown as { __viewer: { getAnchorOverrides(): Record<string, unknown> } }).__viewer.getAnchorOverrides(),
+    ).length,
+  );
+  expect(after).toBeGreaterThanOrEqual(1);
+});
+
 test('basis-транскодер для KTX2-текстур отдаётся с сайта (vendor/basis)', async ({ page }) => {
   const wasm = await page.request.get('vendor/basis/basis_transcoder.wasm');
   expect(wasm.ok()).toBe(true);

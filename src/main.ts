@@ -57,6 +57,7 @@ const btnResetCameraEl = document.querySelector<HTMLButtonElement>('#btn-reset-c
 const btnRotateEl = document.querySelector<HTMLButtonElement>('#btn-rotate');
 const btnLabelsEl = document.querySelector<HTMLButtonElement>('#btn-labels');
 const btnMeasureEl = document.querySelector<HTMLButtonElement>('#btn-measure');
+const btnEditHotspotsEl = document.querySelector<HTMLButtonElement>('#btn-edit-hotspots');
 
 if (
   !container ||
@@ -89,7 +90,8 @@ if (
   !btnResetCameraEl ||
   !btnRotateEl ||
   !btnLabelsEl ||
-  !btnMeasureEl
+  !btnMeasureEl ||
+  !btnEditHotspotsEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #parts-list, #part-details, ' +
@@ -131,6 +133,7 @@ const btnResetCamera = btnResetCameraEl;
 const btnRotate = btnRotateEl;
 const btnLabels = btnLabelsEl;
 const btnMeasure = btnMeasureEl;
+const btnEditHotspots = btnEditHotspotsEl;
 const viewerContainer = container;
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
@@ -146,7 +149,36 @@ window.addEventListener('unhandledrejection', (event) => {
   setUploadStatus(`Ошибка (v${__APP_VERSION__}): ${reason?.message ?? String(reason)}`, 'error');
 });
 
+const ANCHORS_STORAGE_KEY = 'drm3dscooter.anchors';
+
+function loadAllAnchors(): Record<string, Record<string, [number, number, number]>> {
+  try {
+    return JSON.parse(localStorage.getItem(ANCHORS_STORAGE_KEY) ?? '{}') as Record<
+      string,
+      Record<string, [number, number, number]>
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function saveAnchorsForCurrentModel(anchors: Record<string, [number, number, number]>): void {
+  try {
+    const all = loadAllAnchors();
+    all[modelKey()] = anchors;
+    localStorage.setItem(ANCHORS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // приватный режим и т.п. — просто не сохраняем
+  }
+}
+
+/** Применяет сохранённые ручные привязки меток для текущей модели. */
+function applySavedAnchors(): void {
+  viewer.setAnchorOverrides(loadAllAnchors()[modelKey()] ?? {});
+}
+
 const viewer = new Viewer(container, {
+  onAnchorsChange: (anchors) => saveAnchorsForCurrentModel(anchors),
   onPartSelect: (partId) => {
     for (const li of Array.from(listView.children) as HTMLElement[]) {
       li.classList.toggle('active', li.dataset.partId === partId);
@@ -394,6 +426,11 @@ function setupViewerToolbar(): void {
     const on = !viewer.isMeasureMode();
     viewer.setMeasureMode(on);
     btnMeasure.classList.toggle('active', on);
+  });
+  btnEditHotspots.addEventListener('click', () => {
+    const on = !viewer.isHotspotEditMode();
+    viewer.setHotspotEditMode(on);
+    btnEditHotspots.classList.toggle('active', on);
   });
 }
 
@@ -683,6 +720,7 @@ async function handleModelUpload(file: File): Promise<void> {
     attachHotspots();
     viewer.requestRender();
     currentUploadedFile = file;
+    applySavedAnchors();
     catalogSave.disabled = false;
     const recognized = viewer.getRegisteredPartIds().length;
     updateExplodeHint();
@@ -777,6 +815,7 @@ async function loadModel(): Promise<void> {
   }
   attachHotspots();
   viewer.requestRender();
+  applySavedAnchors();
   resetExplode();
   resetClipping();
   updateExplodeHint();

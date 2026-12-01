@@ -109,6 +109,8 @@ export const DEFAULT_LIGHTING: LightingSettings = {
 export interface ViewerOptions {
   /** Вызывается при смене выбранной детали (null = ничего не выбрано) */
   onPartSelect?: (partId: string | null) => void;
+  /** Вызывается после ручного перемещения привязки hotspot (редактор меток) */
+  onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
 }
 
 const HIGHLIGHT_COLOR = 0x4f7396;
@@ -136,6 +138,7 @@ export class Viewer {
   private allMeshes: THREE.Mesh[] = [];
   private readonly hotspots: Hotspot[] = [];
   private readonly onPartSelect: (partId: string | null) => void;
+  private onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
   private modelRoot: THREE.Object3D | null = null;
   private selectedPartId: string | null = null;
   private needsRender = true;
@@ -153,6 +156,8 @@ export class Viewer {
   private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   private clipT = 0;
   private measureMode = false;
+  private hotspotEditMode = false;
+  private readonly anchorOverrides = new Map<string, THREE.Vector3>();
   private readonly measurePoints: THREE.Vector3[] = [];
   private readonly measurements: Measurement[] = [];
   private ktx2Loader: KTX2Loader | null = null;
@@ -165,6 +170,7 @@ export class Viewer {
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
     this.onPartSelect = options.onPartSelect ?? (() => undefined);
+    this.onAnchorsChange = options.onAnchorsChange;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -341,6 +347,7 @@ export class Viewer {
     this.hotspots.length = 0;
     this.pickables.length = 0;
     this.clearMeasurements();
+    this.anchorOverrides.clear();
     this.parts.clear();
     this.allMeshes = [];
     this.clipT = 0;
@@ -772,7 +779,9 @@ export class Viewer {
     for (const hotspot of this.hotspots) {
       const part = this.parts.get(hotspot.partId);
       if (!part) continue;
-      hotspot.anchor.set(part.center.x, part.bbox.max.y + 0.06, part.center.z);
+      const override = this.anchorOverrides.get(hotspot.partId);
+      if (override) hotspot.anchor.copy(override);
+      else hotspot.anchor.set(part.center.x, part.bbox.max.y + 0.06, part.center.z);
     }
   }
 
@@ -781,7 +790,10 @@ export class Viewer {
     for (const [partId, part] of this.parts) {
       const label = labels[partId];
       if (!label) continue;
-      const anchor = new THREE.Vector3(part.center.x, part.bbox.max.y + 0.06, part.center.z);
+      const override = this.anchorOverrides.get(partId);
+      const anchor = override
+        ? override.clone()
+        : new THREE.Vector3(part.center.x, part.bbox.max.y + 0.06, part.center.z);
       this.addHotspot(partId, anchor, label);
     }
   }
@@ -791,14 +803,115 @@ export class Viewer {
     element.type = 'button';
     element.className = 'hotspot';
     element.textContent = label;
+    const hotspot: Hotspot = { partId, anchor: anchor.clone(), element };
+    // после drag клика не должно выбирать деталь и дергать камеру
+    let suppressClick = false;
     element.addEventListener('click', (event) => {
       event.stopPropagation();
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
       this.selectPart(partId, { focus: true });
     });
+    // редактор меток: drag перемещает anchor, dblclick сбрасывает на авто
+    element.addEventListener('pointerdown', (event) => this.handleHotspotPointerDown(event, hotspot, () => { suppressClick = true; }));
+    element.addEventListener('dblclick', (event) => {
+      event.stopPropagation();
+      if (this.hotspotEditMode) this.clearAnchorOverride(partId);
+    });
     this.container.appendChild(element);
-    this.hotspots.push({ partId, anchor: anchor.clone(), element });
+    this.hotspots.push(hotspot);
     this.requestRender();
     return element;
+  }
+
+  /** Режим редактирования привязок hotspot: метки можно перетаскивать мышью. */
+  setHotspotEditMode(on: boolean): void {
+    this.hotspotEditMode = on;
+    this.container.classList.toggle('hotspot-edit-mode', on);
+    for (const hotspot of this.hotspots) hotspot.element.classList.toggle('hotspot-edit', on);
+    this.requestRender();
+  }
+
+  isHotspotEditMode(): boolean {
+    return this.hotspotEditMode;
+  }
+
+  /** Ручные привязки меток (partId -> anchor); применяются поверх авто-anchor. */
+  setAnchorOverrides(overrides: Record<string, [number, number, number]>): void {
+    this.anchorOverrides.clear();
+    for (const [partId, v] of Object.entries(overrides)) {
+      if (!Array.isArray(v) || v.length !== 3) continue;
+      if (v.some((n) => !Number.isFinite(n))) continue;
+      this.anchorOverrides.set(partId, new THREE.Vector3(v[0], v[1], v[2]));
+    }
+    this.refreshHotspotAnchors();
+    this.requestRender();
+  }
+
+  getAnchorOverrides(): Record<string, [number, number, number]> {
+    const out: Record<string, [number, number, number]> = {};
+    for (const [partId, v] of this.anchorOverrides) out[partId] = [v.x, v.y, v.z];
+    return out;
+  }
+
+  clearAnchorOverride(partId: string): void {
+    if (!this.anchorOverrides.delete(partId)) return;
+    this.refreshHotspotAnchors();
+    this.onAnchorsChange?.(this.getAnchorOverrides());
+    this.requestRender();
+  }
+
+  private refreshHotspotAnchors(): void {
+    for (const hotspot of this.hotspots) {
+      const part = this.parts.get(hotspot.partId);
+      if (!part) continue;
+      const override = this.anchorOverrides.get(hotspot.partId);
+      if (override) hotspot.anchor.copy(override);
+      else hotspot.anchor.set(part.center.x, part.bbox.max.y + 0.06, part.center.z);
+    }
+  }
+
+  private handleHotspotPointerDown(event: PointerEvent, hotspot: Hotspot, onDragged: () => void): void {
+    if (!this.hotspotEditMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const onMove = (e: PointerEvent): void => this.handleHotspotDrag(e, hotspot);
+    const onUp = (e: PointerEvent): void => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      this.handleHotspotDrag(e, hotspot);
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) onDragged();
+      this.onAnchorsChange?.(this.getAnchorOverrides());
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  private handleHotspotDrag(event: PointerEvent, hotspot: Hotspot): void {
+    // сначала луч в модель (привязка к поверхности), иначе — плоскость через центр детали перпендикулярно камере
+    this.updatePointer(event);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    let point: THREE.Vector3 | null = null;
+    const hits = this.modelRoot
+      ? this.raycaster.intersectObjects(this.modelRoot.children, true).filter((h) => (h.object as THREE.Mesh).isMesh)
+      : [];
+    if (hits.length > 0) point = hits[0].point;
+    if (!point) {
+      const part = this.parts.get(hotspot.partId);
+      const normal = new THREE.Vector3();
+      this.camera.getWorldDirection(normal);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, part ? part.center : hotspot.anchor);
+      const hit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, hit)) point = hit;
+    }
+    if (!point) return;
+    hotspot.anchor.copy(point);
+    this.anchorOverrides.set(hotspot.partId, point.clone());
+    this.requestRender();
   }
 
   /** Выбирает деталь (или снимает выбор, при null). */
