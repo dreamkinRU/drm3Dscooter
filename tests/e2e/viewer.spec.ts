@@ -132,6 +132,7 @@ test('раздел «Освещение»: слайдеры меняют све�
   // перезагрузка: значение из localStorage
   await page.reload();
   await waitForModel(page);
+  console.log('AFTER RELOAD url=', page.url(), 'ls=', await page.evaluate(() => window.localStorage.getItem('drm3dscooter.lighting')));
   await expect.poll(async () => (await getLighting()).key, { timeout: 5000 }).toBeCloseTo(4, 5);
 
   await page.getByTestId('lighting-reset').click();
