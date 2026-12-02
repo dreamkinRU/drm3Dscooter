@@ -1302,6 +1302,11 @@ function showMappingPanel(): void {
   accParts.open = true;
   partDetails.classList.add('edit-mode');
   topbarMode.textContent = 'Редактор деталей';
+  // панель-таблица занимает правую панель: остальные аккордеоны сворачиваем (summary видимы)
+  for (const id of ['#acc-explode', '#acc-clip']) {
+    const acc = partDetails.querySelector<HTMLDetailsElement>(id);
+    if (acc) acc.open = false;
+  }
   mappingList.textContent = '';
   mappingFilter.value = '';
   const header = document.createElement('div');

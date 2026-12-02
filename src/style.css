@@ -89,8 +89,6 @@ body {
   white-space: nowrap;
 }
 
-#part-details.edit-mode #acc-explode,
-#part-details.edit-mode #acc-clip,
 #part-details.edit-mode #part-groups,
 #part-details.edit-mode #part-details-body {
   display: none;
