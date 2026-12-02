@@ -341,7 +341,12 @@ export class PartsModule {
       }
     }
     s.raycaster.setFromCamera(s.pointer, this.v.camera);
-    const hits = s.raycaster.intersectObjects(s.pickables, false);
+    let hits = s.raycaster.intersectObjects(s.pickables, false);
+    // fallback: клик по нераспознанному mesh — тоже репортим в onMeshPick (partId = null),
+    // чтобы click-to-identify работал для любой детали модели, а не только для сопоставленной
+    if (hits.length === 0 && s.allMeshes.length > 0) {
+      hits = s.raycaster.intersectObjects(s.allMeshes, false);
+    }
     const partId =
       hits.length > 0
         ? ((hits[0].object.userData.partId as string | undefined) ?? null)
