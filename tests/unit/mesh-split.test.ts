@@ -51,6 +51,16 @@ describe('splitGeometryByComponents', () => {
     expect(withUv?.getAttribute('uv')?.count).toBe(3);
   });
 
+  it('сваренный мост из одной общей вершины, но с зазором -> dbscan делит на 2 части', () => {
+    // два квадрата далеко друг от друга, но с общей вершиной (индекс 3) — одна компонента по вершинам
+    const g = makeGeometry(
+      [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 11, 0, 0, 11, 1, 0, 10, 1, 0],
+      [0, 1, 2, 0, 2, 3, 3, 4, 5, 3, 5, 6],
+    );
+    const parts = splitGeometryByComponents(g);
+    expect(parts).toHaveLength(2);
+  });
+
   it('без position -> клон одной геометрии', () => {
     const g = new THREE.BufferGeometry();
     const parts = splitGeometryByComponents(g);
@@ -60,5 +70,29 @@ describe('splitGeometryByComponents', () => {
   it('пустая геометрия -> одна геометрия', () => {
     const g = makeGeometry([]);
     expect(splitGeometryByComponents(g)).toHaveLength(1);
+  });
+});
+
+describe('splitGeometryByComponents: interleaved-атрибуты (meshopt/квантизация)', () => {
+  it('interleaved position+normal: 2 острова -> 2 части, атрибуты de-interleaved', () => {
+    const g = new THREE.BufferGeometry();
+    // interleaved [px,py,pz, nx,ny,nz] * 6 вершин
+    const data = new Float32Array([
+      0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1,
+      5, 0, 0, 0, 0, 1, 6, 0, 0, 0, 0, 1, 5, 1, 0, 0, 0, 1,
+    ]);
+    const inter = new THREE.InterleavedBuffer(data, 6);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(inter, 3, 0));
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(inter, 3, 3));
+    const parts = splitGeometryByComponents(g);
+    expect(parts).toHaveLength(2);
+    for (const p of parts) {
+      const pa = p.getAttribute('position') as THREE.BufferAttribute;
+      const na = p.getAttribute('normal') as THREE.BufferAttribute;
+      expect(pa).toBeInstanceOf(THREE.BufferAttribute);
+      expect(na).toBeInstanceOf(THREE.BufferAttribute);
+      expect(pa.count).toBe(3);
+      expect(na.getZ(0)).toBe(1);
+    }
   });
 });

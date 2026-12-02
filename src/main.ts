@@ -90,7 +90,6 @@ const compareExitEl = document.querySelector<HTMLButtonElement>('#compare-exit')
 const compareFileInputEl = document.querySelector<HTMLInputElement>('#compare-file-input');
 const btnArEl = document.querySelector<HTMLButtonElement>('#btn-ar');
 const btnEditPartsEl = document.querySelector<HTMLButtonElement>('#btn-edit-parts');
-const btnEnvEl = document.querySelector<HTMLButtonElement>('#btn-env');
 const btnCatalogEl = document.querySelector<HTMLButtonElement>('#btn-catalog');
 const catalogModalEl = document.querySelector<HTMLDialogElement>('#catalog-modal');
 const catalogCloseEl = document.querySelector<HTMLButtonElement>('#catalog-close');
@@ -161,7 +160,6 @@ if (
   !compareFileInputEl ||
   !btnArEl ||
   !btnEditPartsEl ||
-  !btnEnvEl ||
   !btnCatalogEl ||
   !catalogModalEl ||
   !catalogCloseEl ||
@@ -239,7 +237,6 @@ const compareExit = compareExitEl;
 const compareFileInput = compareFileInputEl;
 const btnAr = btnArEl;
 const btnEditParts = btnEditPartsEl;
-const btnEnv = btnEnvEl;
 const btnCatalog = btnCatalogEl;
 const catalogModal = catalogModalEl;
 const catalogClose = catalogCloseEl;
@@ -817,26 +814,6 @@ function setupViewerToolbar(): void {
     if (mappingBlock.hidden) showMappingPanel();
     else hideMappingPanel();
   });
-  // окружение «комната»: вкл/выкл, персист в localStorage
-  const ENV_STORAGE_KEY = 'drm3dscooter.envVisible';
-  const applyEnv = (on: boolean): void => {
-    viewer.setEnvironmentVisible(on);
-    btnEnv.classList.toggle('active', on);
-    btnEnv.setAttribute('aria-pressed', String(on));
-    try {
-      localStorage.setItem(ENV_STORAGE_KEY, on ? '1' : '0');
-    } catch {
-      // localStorage недоступен — просто не персистим
-    }
-  };
-  btnEnv.addEventListener('click', () => applyEnv(!viewer.isEnvironmentVisible()));
-  let envOn = true;
-  try {
-    envOn = localStorage.getItem(ENV_STORAGE_KEY) !== '0';
-  } catch {
-    envOn = true;
-  }
-  applyEnv(envOn);
 }
 
 /** Группы быстрых кнопок деталей в правой панели (выше описания детали). */
