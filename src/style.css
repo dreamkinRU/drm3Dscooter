@@ -275,7 +275,8 @@ body {
 }
 
 #mapping-accept-auto,
-#mapping-undo {
+#mapping-undo,
+#mapping-merge {
   background: var(--bg-raise);
   color: var(--text);
   border: 1px solid var(--border);
@@ -286,13 +287,22 @@ body {
 }
 
 #mapping-accept-auto:hover,
-#mapping-undo:hover:not(:disabled) {
+#mapping-undo:hover:not(:disabled),
+#mapping-merge:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
-#mapping-undo:disabled {
+#mapping-undo:disabled,
+#mapping-merge:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.mapping-check {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .mapping-suggest-badge {

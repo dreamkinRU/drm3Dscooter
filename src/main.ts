@@ -45,6 +45,7 @@ const mappingAcceptAutoEl = document.querySelector<HTMLButtonElement>('#mapping-
 const mappingUndoEl = document.querySelector<HTMLButtonElement>('#mapping-undo');
 const mappingCounterEl = document.querySelector<HTMLElement>('#mapping-counter');
 const mappingSelectedEl = document.querySelector<HTMLElement>('#mapping-selected');
+const mappingMergeEl = document.querySelector<HTMLButtonElement>('#mapping-merge');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
@@ -121,6 +122,7 @@ if (
   !mappingUndoEl ||
   !mappingCounterEl ||
   !mappingSelectedEl ||
+  !mappingMergeEl ||
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
@@ -199,6 +201,7 @@ const mappingAcceptAuto = mappingAcceptAutoEl;
 const mappingUndo = mappingUndoEl;
 const mappingCounter = mappingCounterEl;
 const mappingSelected = mappingSelectedEl;
+const mappingMerge = mappingMergeEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
@@ -572,6 +575,8 @@ function setupExplode(): void {
   explodeRange.addEventListener('input', () => {
     explodeValue.textContent = `${explodeRange.value}%`;
     viewer.setExploded(Number(explodeRange.value) / 100);
+    // при разборке/сборке взрыв-схемы деталь больше не «остаётся выбранной»
+    viewer.selectPart(null);
   });
 
   // панель ручных настроек взрыв-схемы: режим направления + сила, с сохранением в localStorage
@@ -1246,6 +1251,7 @@ function showMappingPanel(): void {
     .getMeshSuggestInputs()
     .map((input) => suggestPart(demoCatalog, input, nameStats));
   const selects: HTMLSelectElement[] = [];
+  const checkboxes: HTMLInputElement[] = [];
   const rows: { row: HTMLElement; meshName: string }[] = [];
   // Снапшот "до превью": значения до pre-fill suggestion-ами — baseline для undo после accept-auto.
   const baseSnapshot: string[] = [];
@@ -1307,6 +1313,13 @@ function showMappingPanel(): void {
       updateMappingCounter();
       previewMappingLabels();
     });
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'mapping-check';
+    check.dataset.testid = `mapping-check-${i}`;
+    check.dataset.meshIndex = String(mesh.index);
+    check.title = 'Выбрать для объединения';
+    check.addEventListener('change', updateMergeButton);
     const locate = document.createElement('button');
     locate.type = 'button';
     locate.className = 'mapping-locate';
@@ -1323,9 +1336,10 @@ function showMappingPanel(): void {
     splitBtn.setAttribute('aria-label', `Разделить mesh #${mesh.index} на части`);
     splitBtn.append(icon('split', 'btn-icon'));
     splitBtn.addEventListener('click', () => splitMappingMesh(mesh.index, mesh.name));
-    row.append(label, badge, locate, splitBtn, select);
+    row.append(check, label, badge, locate, splitBtn, select);
     mappingList.appendChild(row);
     selects.push(select);
+    checkboxes.push(check);
     rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
   });
 
@@ -1334,6 +1348,30 @@ function showMappingPanel(): void {
   selects.forEach((select, i) => {
     rowByMeshIndex.set(Number(select.dataset.meshIndex), { row: rows[i].row, select });
   });
+
+  // объединение выбранных (чекбоксами) meshes в один объект
+  function updateMergeButton(): void {
+    mappingMerge.disabled = checkboxes.filter((c) => c.checked).length < 2;
+  }
+  updateMergeButton();
+  mappingMerge.onclick = () => {
+    const indices = checkboxes
+      .filter((c) => c.checked)
+      .map((c) => Number(c.dataset.meshIndex))
+      .filter((n) => Number.isInteger(n));
+    const merged = viewer.mergeMeshesByIndices(demoCatalog, indices);
+    if (merged >= 2) {
+      saveModelMap(MAPPING_STORAGE_KEY, viewer.getPartMapping());
+      attachHotspots();
+      renderPartGroups();
+      renderPartSettingsLists();
+      updateExplodeHint();
+      showToast(`Объединено объектов: ${merged} — назначьте одну деталь`, 'ok');
+      showMappingPanel();
+    } else {
+      showToast('Отметьте минимум 2 объекта для объединения', 'warning');
+    }
+  };
 
   mappingFilter.oninput = () => {
     const query = mappingFilter.value.trim().toLowerCase();

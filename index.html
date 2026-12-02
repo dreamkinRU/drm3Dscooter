@@ -37,7 +37,7 @@
       <section id="part-details" data-testid="part-details" aria-label="Панель деталей">
         <div id="sheet-handle" data-testid="sheet-handle" aria-hidden="true"><span class="grip"></span></div>
         <div id="right-accordion">
-          <details id="acc-explode" open>
+          <details id="acc-explode">
             <summary data-testid="acc-explode-summary">Взрыв-схема</summary>
             <div id="explode-block">
               <label class="hint" for="explode-range">Взрыв-схема <span id="explode-value" data-testid="explode-value">0%</span></label>
@@ -73,6 +73,7 @@
               <div class="mapping-toolbar">
                 <button id="mapping-accept-auto" type="button" data-testid="mapping-accept-auto">Принять все авто-предложения (≥60%)</button>
                 <button id="mapping-undo" type="button" data-testid="mapping-undo" disabled>Отменить</button>
+                <button id="mapping-merge" type="button" data-testid="mapping-merge" disabled>Объединить выбранные</button>
                 <span id="mapping-counter" class="hint" data-testid="mapping-counter"></span>
               </div>
               <p id="mapping-selected" class="hint" data-testid="mapping-selected" hidden></p>

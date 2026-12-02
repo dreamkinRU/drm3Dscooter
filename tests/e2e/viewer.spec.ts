@@ -6,6 +6,13 @@ async function waitForModel(page: Page): Promise<void> {
   await expect(page.locator('.hotspot').first()).toBeAttached();
 }
 
+/** Вкладка «Взрыв-схема» по умолчанию свёрнута — раскрываем перед работой со слайдерами. */
+async function openExplode(page: Page): Promise<void> {
+  const acc = page.locator('#acc-explode');
+  if ((await acc.getAttribute('open')) === null) await page.getByTestId('acc-explode-summary').click();
+  await expect(acc).toHaveAttribute('open', '');
+}
+
 test('сцена инициализируется, панель деталей (группы кнопок справа) отображается', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
@@ -20,6 +27,20 @@ test('сцена инициализируется, панель деталей (
   const buttons = page.locator('#part-groups .part-btn');
   await expect(buttons.first()).toBeVisible();
   await expect(buttons.count()).resolves.toBeGreaterThanOrEqual(8);
+
+  // вкладка «Взрыв-схема» по умолчанию свёрнута
+  await expect(page.locator('#acc-explode')).not.toHaveAttribute('open', '');
+});
+
+test('взрыв-схема снимает выделение детали', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  const deck = page.getByTestId('part-btn-deck');
+  await deck.click();
+  await expect(deck).toHaveClass(/active/);
+  await openExplode(page);
+  await page.getByTestId('explode-range').fill('100');
+  await expect(deck).not.toHaveClass(/active/);
 });
 
 test('выбор детали в списке открывает её описание', async ({ page }) => {
@@ -59,6 +80,7 @@ test('выбор детали в списке наводит камеру на �
 test('взрыв-схема: слайдер разводит детали, хотспот уезжает и возвращается', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
   await expect(page.locator('.hotspot', { hasText: 'Руль' })).toHaveCount(1);
 
   const handlebarHotspot = page.locator('.hotspot', { hasText: 'Руль' });
@@ -84,6 +106,7 @@ test('взрыв-схема: слайдер разводит детали, хо�
 test('настройки взрыв-схемы: режим направления и сила применяются и сохраняются в localStorage', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
 
   await page.getByTestId('explode-mode').selectOption('vertical');
   await page.getByTestId('explode-strength').fill('150');
@@ -134,6 +157,7 @@ test('хотспоты не накладываются друг на друга 
 test('горячие клавиши: E — взрыв, L — режим названий (цикл), C — сечение; в input не срабатывают', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
 
   await page.keyboard.press('e');
   await expect(page.getByTestId('explode-value')).toHaveText('100%');
@@ -163,6 +187,7 @@ test('горячие клавиши: E — взрыв, L — режим назв
 test('экспорт взрыв-схемы в .glb (текущее разведённое состояние)', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
   await page.getByTestId('explode-range').fill('100');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -410,6 +435,7 @@ test('освещение — модалка: 💡 открывает, слайд
 test('редактор взрыв-схемы: угол отлёта, поворот, скорость — применяются и сохраняются', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
   await page.getByTestId('explode-yaw').fill('45');
   await page.getByTestId('explode-spin').fill('60');
   await page.getByTestId('explode-duration').fill('1200');

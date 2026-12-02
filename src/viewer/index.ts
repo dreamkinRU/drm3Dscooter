@@ -217,6 +217,10 @@ export class Viewer {
     return this.parts.splitMeshByIndex(catalog, meshIndex);
   }
 
+  mergeMeshesByIndices(catalog: PartsCatalog, meshIndices: number[]): number {
+    return this.parts.mergeMeshesByIndices(catalog, meshIndices);
+  }
+
   setExploded(target: number): void {
     this.explode.setExploded(target);
   }

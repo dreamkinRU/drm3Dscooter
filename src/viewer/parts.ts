@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { resolvePartFromNames, type PartsCatalog } from '../parts';
 import { classifyPartByPosition } from '../part-position';
 import { tightMeshBox } from '../model-prepare';
-import { splitGeometryByComponents } from '../mesh-split';
+import { mergeGeometries, splitGeometryByComponents } from '../mesh-split';
 import type { MeshSuggestInput } from '../mapping-suggest';
 import type { MeshPickInfo, RegisteredPart } from './types';
 import type { Viewer } from './index';
@@ -282,6 +282,51 @@ export class PartsModule {
     target.geometry.dispose();
     this.applyPartMapping(catalog, this.getPartMapping());
     return created.length;
+  }
+
+  /**
+   * Объединить несколько meshes (индексы как в getMeshList) в один mesh на месте первого:
+   * геометрии сливаются с учётом их трансформов (относительно modelRoot), назначение partId
+   * сохраняется, если у всех было одинаковое. Возвращает число объединённых meshes (0 — меньше двух).
+   */
+  mergeMeshesByIndices(catalog: PartsCatalog, meshIndices: number[]): number {
+    const s = this.v.state;
+    if (!s.modelRoot) return 0;
+    const meshes: THREE.Mesh[] = [];
+    s.modelRoot.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    });
+    const targets = meshIndices.map((i) => meshes[i]).filter((m): m is THREE.Mesh => !!m);
+    if (targets.length < 2) return 0;
+    const root = s.modelRoot;
+    root.updateMatrixWorld(true);
+    const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const geoms = targets.map((m) => {
+      const g = m.geometry.clone();
+      const rel = new THREE.Matrix4().multiplyMatrices(rootInv, m.matrixWorld);
+      g.applyMatrix4(rel);
+      return g;
+    });
+    const merged = mergeGeometries(geoms);
+    const first = targets[0];
+    const parent = first.parent;
+    if (!parent) return 0;
+    const at = parent.children.indexOf(first);
+    const partIds = new Set(
+      targets.map((m) => m.userData.partId as string | undefined).filter((p): p is string => !!p),
+    );
+    const partId = partIds.size === 1 ? [...partIds][0] : undefined;
+    const mergedMesh = new THREE.Mesh(merged, first.material);
+    mergedMesh.name = first.name || 'mesh';
+    if (partId) mergedMesh.userData.partId = partId;
+    for (const m of targets) {
+      parent.remove(m);
+      m.geometry.dispose();
+    }
+    parent.children.splice(at, 0, mergedMesh);
+    mergedMesh.parent = parent;
+    this.applyPartMapping(catalog, this.getPartMapping());
+    return targets.length;
   }
 
   getPartMapping(): Record<number, string> {
