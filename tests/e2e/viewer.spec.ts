@@ -711,6 +711,7 @@ test('каталог — модалка по кнопке в подвале, а 
 test('взрыв по каждой детали: слайдер детали меняет override и сохраняется после reload', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
+  await openExplode(page);
   const partId = await page.evaluate(
     () => (window as unknown as { __viewer: { getRegisteredPartIds(): string[] } }).__viewer.getRegisteredPartIds()[0],
   );
