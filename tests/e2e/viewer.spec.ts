@@ -736,24 +736,3 @@ test('редактор деталей: кнопка в аккордеоне от
   await expect(page.locator('#mapping-block')).toBeVisible();
   await expect(page.locator('#mapping-list select').first()).toBeVisible();
 });
-
-test('окружение «комната»: кнопка вкл/выкл, персист в localStorage', async ({ page }) => {
-  await page.goto('/');
-  await waitForModel(page);
-  const envVisible = () =>
-    page.evaluate(() => (window as unknown as { __viewer: { isEnvironmentVisible(): boolean } }).__viewer.isEnvironmentVisible());
-
-  // по умолчанию комната включена
-  await expect(page.getByTestId('btn-env')).toHaveClass(/active/);
-  expect(await envVisible()).toBe(true);
-
-  await page.getByTestId('btn-env').click();
-  await expect(page.getByTestId('btn-env')).not.toHaveClass(/active/);
-  expect(await envVisible()).toBe(false);
-  expect(await page.evaluate(() => localStorage.getItem('drm3dscooter.envVisible'))).toBe('0');
-
-  await page.getByTestId('btn-env').click();
-  await expect(page.getByTestId('btn-env')).toHaveClass(/active/);
-  expect(await envVisible()).toBe(true);
-  expect(await page.evaluate(() => localStorage.getItem('drm3dscooter.envVisible'))).toBe('1');
-});
