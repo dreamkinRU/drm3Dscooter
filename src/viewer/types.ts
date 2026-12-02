@@ -93,6 +93,7 @@ export interface ViewerState {
   onArStateChange?: (active: boolean) => void;
   arSession: ArSession | null;
   modelRoot: THREE.Object3D | null;
+  ground: THREE.Group | null;
   selectedPartId: string | null;
   needsRender: boolean;
   /** FPS рендер-лупа (обновляется ~2 раза в секунду) — для статус-бара. */
@@ -157,6 +158,7 @@ export function createViewerState(options: ViewerOptions): ViewerState {
     onArStateChange: options.onArStateChange,
     arSession: null,
     modelRoot: null,
+    ground: null,
     selectedPartId: null,
     needsRender: true,
     fps: 0,

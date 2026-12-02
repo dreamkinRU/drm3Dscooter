@@ -37,9 +37,73 @@ body {
 #app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
   height: 100dvh;
+}
+
+#topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.topbar-brand {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  background: linear-gradient(90deg, #d7dee8, #a9b6c6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.topbar-model {
+  font-family: ui-monospace, Cascadia Code, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.topbar-mode {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-raise);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+#part-details.edit-mode #acc-explode,
+#part-details.edit-mode #acc-clip,
+#part-details.edit-mode #part-groups,
+#part-details.edit-mode #part-details-body {
+  display: none;
+}
+
+#part-details.edit-mode #acc-parts {
+  border: none;
+  background: transparent;
+}
+
+#part-details.edit-mode #acc-parts summary {
+  cursor: default;
+  font-size: 14px;
 }
 
 #parts-panel {
@@ -1062,7 +1126,7 @@ body {
 @media (max-width: 900px) {
   #app {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     height: 100dvh;
   }
 
@@ -1937,8 +2001,8 @@ dialog::backdrop {
 
 .footer-status {
   font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
-  font-size: 10px;
-  color: var(--text-dim);
+  font-size: 11px;
+  color: #aeb8c8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1950,8 +2014,8 @@ dialog::backdrop {
 }
 
 .footer-hints {
-  font-size: 10px;
-  color: var(--text-dim);
+  font-size: 11px;
+  color: #aeb8c8;
   white-space: nowrap;
 }
 
