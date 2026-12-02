@@ -10,11 +10,17 @@
       <header id="topbar" data-testid="topbar">
         <span class="topbar-brand">drm3Dscooter</span>
         <span id="topbar-model" class="topbar-model" data-testid="topbar-model"></span>
+        <div class="view-segment" role="group" aria-label="Режим отображения модели" data-testid="view-segment">
+          <button id="btn-view-shaded" type="button" data-testid="view-mode-shaded" class="active" title="Заливка">Заливка</button>
+          <button id="btn-view-wireframe" type="button" data-testid="view-mode-wireframe" title="Каркас">Каркас</button>
+          <button id="btn-view-xray" type="button" data-testid="view-mode-xray" title="Рентген">Рентген</button>
+        </div>
         <span class="topbar-spacer"></span>
         <span id="topbar-mode" class="topbar-mode" data-testid="topbar-mode">Просмотр</span>
       </header>
       <main id="viewer-container" data-testid="viewer">
         <div id="viewer-toolbar" role="toolbar" aria-label="Инструменты вьюера">
+          <button id="btn-edit-parts" type="button" data-testid="btn-edit-parts" data-icon="edit" title="Режим редактирования деталей: вход/выход" aria-label="Режим редактирования деталей: вход/выход"></button>
           <button id="btn-lighting" type="button" data-testid="btn-lighting" data-icon="lighting" title="Освещение" aria-label="Освещение"></button>
           <button id="btn-snapshot" type="button" data-testid="btn-snapshot" data-icon="snapshot" title="Снимок PNG (S)" aria-label="Снимок PNG (S)"></button>
           <button id="btn-rotate" type="button" data-testid="btn-rotate" data-icon="rotate" title="Автовращение" aria-label="Автовращение"></button>
@@ -22,7 +28,6 @@
           <button id="btn-measure" type="button" data-testid="btn-measure" data-icon="measure" title="Рулетка: 2 клика по модели (M)" aria-label="Рулетка: 2 клика по модели (M)"></button>
           <button id="btn-compare" type="button" data-testid="btn-compare" data-icon="compare" title="Сравнить две модели рядом (V)" aria-label="Сравнить две модели рядом (V)"></button>
           <button id="btn-ar" type="button" data-testid="btn-ar" data-icon="ar" title="AR: модель в реальном масштабе через камеру телефона (WebXR)" aria-label="AR: модель в реальном масштабе через камеру телефона (WebXR)"></button>
-          <button id="btn-edit-parts" type="button" data-testid="btn-edit-parts" data-icon="edit" title="Режим редактирования деталей: вход/выход" aria-label="Режим редактирования деталей: вход/выход"></button>
         </div>
         <div id="camera-corner">
           <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>

@@ -89,6 +89,49 @@ body {
   white-space: nowrap;
 }
 
+.view-segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raise);
+}
+
+.view-segment button {
+  padding: 3px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.view-segment button:hover {
+  color: var(--text);
+}
+
+.view-segment button.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+#mapping-accept-auto {
+  background: linear-gradient(135deg, #4a5d73, #3b4b5c);
+  color: #f2f5f9;
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+}
+
+#mapping-accept-auto:hover {
+  filter: brightness(1.12);
+  border-color: var(--border-strong);
+}
+
 #part-details.edit-mode #part-groups,
 #part-details.edit-mode #part-details-body {
   display: none;
