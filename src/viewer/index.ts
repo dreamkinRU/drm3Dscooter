@@ -7,6 +7,7 @@ import { ArModule } from './ar';
 import { ClipModule } from './clip';
 import { CompareModule } from './compare';
 import { CoreModule } from './core';
+import { EnvironmentModule } from './environment';
 import { ExplodeModule } from './explode';
 import { HotspotsModule } from './hotspots';
 import { MeasureModule } from './measure';
@@ -54,6 +55,7 @@ export class Viewer {
   readonly measure: MeasureModule;
   readonly compare: CompareModule;
   readonly ar: ArModule;
+  readonly environment: EnvironmentModule;
 
   constructor(container: HTMLElement, options: ViewerOptions = {}) {
     this.container = container;
@@ -72,6 +74,7 @@ export class Viewer {
     this.measure = new MeasureModule(this);
     this.compare = new CompareModule(this);
     this.ar = new ArModule(this);
+    this.environment = new EnvironmentModule(this);
 
     this.core.init();
   }
@@ -123,6 +126,14 @@ export class Viewer {
 
   setModel(root: THREE.Object3D): void {
     this.core.setModel(root);
+  }
+
+  setEnvironmentVisible(on: boolean): void {
+    this.environment.setVisible(on);
+  }
+
+  isEnvironmentVisible(): boolean {
+    return this.environment.isVisible();
   }
 
   clearModel(): void {
@@ -211,6 +222,10 @@ export class Viewer {
 
   getPartMapping(): Record<number, string> {
     return this.parts.getPartMapping();
+  }
+
+  splitMeshByIndex(catalog: PartsCatalog, meshIndex: number): number {
+    return this.parts.splitMeshByIndex(catalog, meshIndex);
   }
 
   setExploded(target: number): void {

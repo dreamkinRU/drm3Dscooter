@@ -206,6 +206,7 @@ export class CoreModule {
     this.v.state.modelRoot = root;
     this.v.scene.add(root);
     this.frameObject(root);
+    this.v.environment.fitToModel(root);
   }
 
   /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окно рендера. */

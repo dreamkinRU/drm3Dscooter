@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolvePartFromNames, type PartsCatalog } from '../parts';
 import { classifyPartByPosition } from '../part-position';
 import { tightMeshBox } from '../model-prepare';
+import { splitGeometryByComponents } from '../mesh-split';
 import type { MeshSuggestInput } from '../mapping-suggest';
 import type { MeshPickInfo, RegisteredPart } from './types';
 import type { Viewer } from './index';
@@ -241,6 +242,48 @@ export class PartsModule {
   }
 
   /** Текущий маппинг мешей на детали (index как в getMeshList -> partId) — для сохранения. */
+  /**
+   * Разделить mesh (индекс как в getMeshList) на связные компоненты геометрии: исходный mesh
+   * заменяется на N meshes «<имя>_part<i>» на том же месте в дереве (порядок обхода сохраняется),
+   * каждая часть наследует текущее назначение partId. Возвращает число частей
+   * (0 — mesh не найден, 1 — объект и так из одной части).
+   */
+  splitMeshByIndex(catalog: PartsCatalog, meshIndex: number): number {
+    const s = this.v.state;
+    const meshes: THREE.Mesh[] = [];
+    s.modelRoot?.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+    });
+    const target = meshes[meshIndex];
+    if (!target || !target.parent) return 0;
+    const geoms = splitGeometryByComponents(target.geometry);
+    if (geoms.length <= 1) return geoms.length;
+    const parent = target.parent;
+    const at = parent.children.indexOf(target);
+    const partId = target.userData.partId as string | undefined;
+    const baseName = target.name || 'mesh';
+    const material = target.material;
+    parent.remove(target);
+    const created: THREE.Mesh[] = [];
+    geoms.forEach((geom, i) => {
+      const m = new THREE.Mesh(geom, material);
+      m.name = `${baseName}_part${i}`;
+      m.position.copy(target.position);
+      m.quaternion.copy(target.quaternion);
+      m.scale.copy(target.scale);
+      if (partId) m.userData.partId = partId;
+      created.push(m);
+    });
+    // части вставляем на место исходного mesh — чтобы сохранить порядок обхода
+    created.forEach((m, i) => {
+      parent.children.splice(at + i, 0, m);
+      m.parent = parent;
+    });
+    target.geometry.dispose();
+    this.applyPartMapping(catalog, this.getPartMapping());
+    return created.length;
+  }
+
   getPartMapping(): Record<number, string> {
     const out: Record<number, string> = {};
     let i = 0;
