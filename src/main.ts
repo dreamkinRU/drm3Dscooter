@@ -89,6 +89,8 @@ const compareNameEl = document.querySelector<HTMLElement>('#compare-name');
 const compareExitEl = document.querySelector<HTMLButtonElement>('#compare-exit');
 const compareFileInputEl = document.querySelector<HTMLInputElement>('#compare-file-input');
 const btnArEl = document.querySelector<HTMLButtonElement>('#btn-ar');
+const btnEditPartsEl = document.querySelector<HTMLButtonElement>('#btn-edit-parts');
+const btnEnvEl = document.querySelector<HTMLButtonElement>('#btn-env');
 const btnCatalogEl = document.querySelector<HTMLButtonElement>('#btn-catalog');
 const catalogModalEl = document.querySelector<HTMLDialogElement>('#catalog-modal');
 const catalogCloseEl = document.querySelector<HTMLButtonElement>('#catalog-close');
@@ -158,6 +160,8 @@ if (
   !compareExitEl ||
   !compareFileInputEl ||
   !btnArEl ||
+  !btnEditPartsEl ||
+  !btnEnvEl ||
   !btnCatalogEl ||
   !catalogModalEl ||
   !catalogCloseEl ||
@@ -234,6 +238,8 @@ const compareName = compareNameEl;
 const compareExit = compareExitEl;
 const compareFileInput = compareFileInputEl;
 const btnAr = btnArEl;
+const btnEditParts = btnEditPartsEl;
+const btnEnv = btnEnvEl;
 const btnCatalog = btnCatalogEl;
 const catalogModal = catalogModalEl;
 const catalogClose = catalogCloseEl;
@@ -806,6 +812,31 @@ function setupViewerToolbar(): void {
     if (!lightingModal.open) lightingModal.showModal();
   });
   lightingClose.addEventListener('click', () => lightingModal.close());
+  // вход/выход из режима редактирования деталей (панель сопоставления/разделения объектов)
+  btnEditParts.addEventListener('click', () => {
+    if (mappingBlock.hidden) showMappingPanel();
+    else hideMappingPanel();
+  });
+  // окружение «комната»: вкл/выкл, персист в localStorage
+  const ENV_STORAGE_KEY = 'drm3dscooter.envVisible';
+  const applyEnv = (on: boolean): void => {
+    viewer.setEnvironmentVisible(on);
+    btnEnv.classList.toggle('active', on);
+    btnEnv.setAttribute('aria-pressed', String(on));
+    try {
+      localStorage.setItem(ENV_STORAGE_KEY, on ? '1' : '0');
+    } catch {
+      // localStorage недоступен — просто не персистим
+    }
+  };
+  btnEnv.addEventListener('click', () => applyEnv(!viewer.isEnvironmentVisible()));
+  let envOn = true;
+  try {
+    envOn = localStorage.getItem(ENV_STORAGE_KEY) !== '0';
+  } catch {
+    envOn = true;
+  }
+  applyEnv(envOn);
 }
 
 /** Группы быстрых кнопок деталей в правой панели (выше описания детали). */
@@ -1230,7 +1261,9 @@ function showMappingPanel(): void {
   mappingList.textContent = '';
   mappingFilter.value = '';
   setMappingSelected(null);
+  btnEditParts.classList.add('active');
   const meshList = viewer.getMeshList();
+  const currentMapping = viewer.getPartMapping();
   const nameStats = loadNameStats();
   const suggestions: (PartSuggestion | null)[] = viewer
     .getMeshSuggestInputs()
@@ -1243,6 +1276,19 @@ function showMappingPanel(): void {
   function updateMappingCounter(): void {
     const named = selects.filter((select) => select.value).length;
     mappingCounter.textContent = `${named} из ${selects.length} назначено`;
+  }
+
+  /** Live-превью подписей: применяем текущие назначения из select'ов, не сохраняя их. */
+  function previewMappingLabels(): void {
+    const mapping: Record<number, string> = {};
+    for (const select of selects) {
+      if (select.value) mapping[Number(select.dataset.meshIndex)] = select.value;
+    }
+    viewer.applyPartMapping(demoCatalog, mapping);
+    attachHotspots();
+    renderPartGroups();
+    renderPartSettingsLists();
+    updateExplodeHint();
   }
 
   meshList.forEach((mesh, i) => {
@@ -1278,7 +1324,12 @@ function showMappingPanel(): void {
     }
     baseSnapshot.push(select.value);
     if (suggestion) select.value = suggestion.partId;
-    select.addEventListener('change', updateMappingCounter);
+    else if (currentMapping[mesh.index]) select.value = currentMapping[mesh.index];
+    // живые подписи: при назначении детали в редакторе hotspot появляется/меняется сразу
+    select.addEventListener('change', () => {
+      updateMappingCounter();
+      previewMappingLabels();
+    });
     const locate = document.createElement('button');
     locate.type = 'button';
     locate.className = 'mapping-locate';
@@ -1287,7 +1338,15 @@ function showMappingPanel(): void {
     locate.setAttribute('aria-label', `Показать mesh #${mesh.index} в 3D`);
     locate.append(icon('target', 'btn-icon'));
     locate.addEventListener('click', () => pickMappingRow(mesh.index, mesh.name));
-    row.append(label, badge, locate, select);
+    const splitBtn = document.createElement('button');
+    splitBtn.type = 'button';
+    splitBtn.className = 'mapping-split';
+    splitBtn.dataset.testid = `mapping-split-${i}`;
+    splitBtn.title = 'Разделить объект на связные части';
+    splitBtn.setAttribute('aria-label', `Разделить mesh #${mesh.index} на части`);
+    splitBtn.append(icon('split', 'btn-icon'));
+    splitBtn.addEventListener('click', () => splitMappingMesh(mesh.index, mesh.name));
+    row.append(label, badge, locate, splitBtn, select);
     mappingList.appendChild(row);
     selects.push(select);
     rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
@@ -1367,10 +1426,27 @@ function showMappingPanel(): void {
 
 function hideMappingPanel(): void {
   mappingBlock.hidden = true;
+  btnEditParts.classList.remove('active');
   for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
   rowByMeshIndex.clear();
   setMappingSelected(null);
   viewer.highlightMeshByIndex(null);
+}
+
+/** Разделить mesh на связные части (например, крыло, слитое с колесом) и перестроить редактор. */
+function splitMappingMesh(meshIndex: number, meshName: string): void {
+  const partsCount = viewer.splitMeshByIndex(demoCatalog, meshIndex);
+  if (partsCount > 1) {
+    saveModelMap(MAPPING_STORAGE_KEY, viewer.getPartMapping());
+    attachHotspots();
+    renderPartGroups();
+    renderPartSettingsLists();
+    updateExplodeHint();
+    showToast(`Объект «${meshName || `#${meshIndex}`}» разделён на ${partsCount} частей — назначьте каждой свою деталь`, 'ok');
+    showMappingPanel();
+  } else if (partsCount === 1) {
+    showToast('Объект состоит из одной связной части — разделять нечего', 'warning');
+  }
 }
 
 async function loadModel(): Promise<void> {

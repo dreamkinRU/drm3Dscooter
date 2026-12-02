@@ -204,7 +204,8 @@ body {
   padding: 3px 6px;
 }
 
-.mapping-locate {
+.mapping-locate,
+.mapping-split {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
@@ -219,13 +220,15 @@ body {
   cursor: pointer;
 }
 
-.mapping-locate:hover {
+.mapping-locate:hover,
+.mapping-split:hover {
   color: var(--text);
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.mapping-locate .btn-icon svg {
+.mapping-locate .btn-icon svg,
+.mapping-split .btn-icon svg {
   width: 13px;
   height: 13px;
 }

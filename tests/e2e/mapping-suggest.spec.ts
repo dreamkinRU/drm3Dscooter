@@ -215,3 +215,50 @@ test('клик по мешу в 3D подсвечивает строку в ре
   await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(0);
   await expect(page.getByTestId('mapping-selected')).toBeHidden();
 });
+
+test('split: mesh из двух несвязных частей делится на 2 строки, подписи появляются при назначении до «Применить»', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  // один mesh «wheel_fender» = два несвязных треугольника (крыло сзади + колесо спереди)
+  const twoTris = [
+    -0.5, 0, 0.3, 0.5, 0, 0.3, 0, 0.4, 0.3,
+    -0.5, 0, -0.3, 0.5, 0, -0.3, 0, 0.4, -0.3,
+  ];
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'merged.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildMultiGlb([{ name: 'wheel_fender', translation: [0, 0.05, 0], positions: twoTris }]),
+  });
+
+  await page.getByTestId('acc-parts-summary').click();
+  await page.getByTestId('mapping-open').click();
+  await expect(page.locator('#mapping-block')).toBeVisible();
+  await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(1);
+
+  await page.getByTestId('mapping-split-0').click();
+  await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(2);
+  await expect(page.locator('#mapping-list .mapping-row').first()).toContainText('_part');
+
+  // назначаем разные детали двум частям — hotspot-подписи появляются сразу, до apply
+  await page.locator('#mapping-list select').nth(0).selectOption('rear_wheel');
+  await expect(page.locator('.hotspot', { hasText: 'Заднее колесо' })).toHaveCount(1);
+  await page.locator('#mapping-list select').nth(1).selectOption('rear_fender');
+  await expect(page.locator('.hotspot', { hasText: 'Заднее крыло' })).toHaveCount(1);
+
+  await page.getByTestId('mapping-apply').click();
+  await expect(page.locator('#mapping-block')).toBeHidden();
+  await expect(page.locator('.hotspot')).toHaveCount(2);
+});
+
+test('кнопка режима редактирования: вход/выход из редактора деталей', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await expect(page.locator('#mapping-block')).toBeHidden();
+  await page.getByTestId('btn-edit-parts').click();
+  await expect(page.locator('#mapping-block')).toBeVisible();
+  await expect(page.getByTestId('btn-edit-parts')).toHaveClass(/active/);
+  await page.getByTestId('btn-edit-parts').click();
+  await expect(page.locator('#mapping-block')).toBeHidden();
+  await expect(page.getByTestId('btn-edit-parts')).not.toHaveClass(/active/);
+});
