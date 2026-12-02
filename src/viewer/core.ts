@@ -11,6 +11,7 @@ import {
   splitByMaterial,
 } from '../model-prepare';
 import { computeSplitX } from './compare';
+import { createGround, updateGround } from './ground';
 import type { LightingSettings } from './types';
 import type { Viewer } from './index';
 
@@ -73,6 +74,9 @@ export class CoreModule {
     s.keyLight.position.set(3, 5, 2);
     s.fillLight.position.set(-4, 2.5, -3);
     v.scene.add(s.ambientLight, s.hemiLight, s.keyLight, s.fillLight);
+
+    s.ground = createGround();
+    v.scene.add(s.ground);
 
     v.compare.initScene();
     v.compare.createOverlays();
@@ -193,6 +197,7 @@ export class CoreModule {
   addObject(root: THREE.Object3D): void {
     this.v.scene.add(root);
     this.frameObject(root);
+    if (this.v.state.ground) updateGround(this.v.state.ground, root);
   }
 
   /**
@@ -209,6 +214,7 @@ export class CoreModule {
     this.v.state.modelRoot = root;
     this.v.scene.add(root);
     this.frameObject(root);
+    if (this.v.state.ground) updateGround(this.v.state.ground, root);
   }
 
   /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окно рендера. */
@@ -222,6 +228,7 @@ export class CoreModule {
       this.disposeObject(s.modelRoot);
       s.modelRoot = null;
     }
+    if (s.ground) s.ground.visible = false;
     for (const hotspot of s.hotspots) hotspot.element.remove();
     s.hotspots.length = 0;
     s.pickables.length = 0;

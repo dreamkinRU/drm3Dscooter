@@ -68,6 +68,8 @@ const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
 const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
+const topbarModelEl = document.querySelector<HTMLElement>('#topbar-model');
+const topbarModeEl = document.querySelector<HTMLElement>('#topbar-mode');
 const lightingEls = {
   key: document.querySelector<HTMLInputElement>('#light-key'),
   fill: document.querySelector<HTMLInputElement>('#light-fill'),
@@ -180,7 +182,9 @@ if (
   !helpCloseEl ||
   !sheetToggleEl ||
   !sheetHandleEl ||
-  !loadingOverlayEl
+  !loadingOverlayEl ||
+  !topbarModelEl ||
+  !topbarModeEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #part-details, ' +
@@ -253,6 +257,8 @@ const explodeParts = explodePartsEl;
 const clipParts = clipPartsEl;
 const clipLock = clipLockEl;
 const partDetails = partDetailsEl;
+const topbarModel = topbarModelEl;
+const topbarMode = topbarModeEl;
 const btnHelp = btnHelpEl;
 const helpModal = helpModalEl;
 const helpClose = helpCloseEl;
@@ -584,8 +590,10 @@ function updateFooterStatus(): void {
   const parts = viewer.getRegisteredPartIds().length;
   const selId = viewer.getSelectedPartId();
   const sel = selId ? demoCatalog[selId]?.name ?? selId : null;
-  footerStatus.textContent = `${modelKey()} · деталей: ${parts}${sel ? ` · выделено: ${sel}` : ''}`;
+  const mode = partDetails.classList.contains('edit-mode') ? 'Редактор деталей · ' : '';
+  footerStatus.textContent = `${mode}${modelKey()} · деталей: ${parts}${sel ? ` · выделено: ${sel}` : ''}`;
   footerStats.textContent = `${viewer.getFps()} FPS · ${meshes} meshes`;
+  topbarModel.textContent = modelKey();
 }
 setInterval(updateFooterStatus, 500);
 updateFooterStatus();
@@ -1292,6 +1300,13 @@ window.addEventListener('keydown', (e) => {
 
 function showMappingPanel(): void {
   accParts.open = true;
+  partDetails.classList.add('edit-mode');
+  topbarMode.textContent = 'Редактор деталей';
+  // панель-таблица занимает правую панель: остальные аккордеоны сворачиваем (summary видимы)
+  for (const id of ['#acc-explode', '#acc-clip']) {
+    const acc = partDetails.querySelector<HTMLDetailsElement>(id);
+    if (acc) acc.open = false;
+  }
   mappingList.textContent = '';
   mappingFilter.value = '';
   const header = document.createElement('div');
@@ -1510,6 +1525,8 @@ function showMappingPanel(): void {
 function hideMappingPanel(): void {
   mappingBlock.hidden = true;
   btnEditParts.classList.remove('active');
+  partDetails.classList.remove('edit-mode');
+  topbarMode.textContent = 'Просмотр';
   for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
   rowByMeshIndex.clear();
   setMappingSelected(null);
