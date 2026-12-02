@@ -344,6 +344,11 @@ export class PartsModule {
   }
 
   /** Выбирает деталь (или снимает выделение при null). */
+  /** Текущая выделенная деталь (для статус-бара). */
+  getSelectedPartId(): string | null {
+    return this.v.state.selectedPartId;
+  }
+
   selectPart(partId: string | null, options: { focus?: boolean } = {}): void {
     const s = this.v.state;
     if (s.selectedPartId === partId) return;

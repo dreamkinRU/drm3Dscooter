@@ -293,3 +293,18 @@ test('merge: отмеченные чекбоксами объекты объед
   await page.getByTestId('mapping-merge').click();
   await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(1);
 });
+
+test('контекстное меню по строке редактора: ПКМ -> «Показать в 3D» подсвечивает строку', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('acc-parts-summary').click();
+  await page.getByTestId('mapping-open').click();
+  await expect(page.locator('#mapping-block')).toBeVisible();
+
+  const row = page.locator('#mapping-list .mapping-row').nth(1);
+  await row.click({ button: 'right' });
+  await expect(page.locator('.ctx-menu')).toBeVisible();
+  await page.locator('.ctx-menu button', { hasText: 'Показать в 3D' }).click();
+  await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(1);
+  await expect(page.locator('.ctx-menu')).toBeHidden();
+});

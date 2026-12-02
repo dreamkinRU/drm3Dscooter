@@ -34,6 +34,9 @@ geometryPrototype.disposeBoundsTree = disposeBoundsTree;
  * освещение, снапшоты/экспорт, установка и очистка модели.
  */
 export class CoreModule {
+  private frames = 0;
+  private lastFpsAt = 0;
+
   constructor(private readonly v: Viewer) {}
 
   /** Вторая сцена/освещение/оверлеи для compare-режима настраивает CompareModule. */
@@ -241,6 +244,15 @@ export class CoreModule {
     requestAnimationFrame(this.loop);
     // при демпфере update() взбуждает 'change' -> requestRender()
     v.controls.update();
+    // FPS для статус-бара (~2 раза в секунду)
+    this.frames += 1;
+    if (this.lastFpsAt === 0) this.lastFpsAt = performance.now();
+    const elapsed = performance.now() - this.lastFpsAt;
+    if (elapsed >= 500) {
+      this.v.state.fps = Math.round((this.frames * 1000) / elapsed);
+      this.frames = 0;
+      this.lastFpsAt = performance.now();
+    }
     // в AR-сессии кадры рендерит сам WebXR (session.requestAnimationFrame внутри ArSession)
     if (v.ar.isArActive()) return;
     if (s.flight) this.advanceFlight(performance.now());

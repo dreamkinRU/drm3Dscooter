@@ -95,6 +95,8 @@ export interface ViewerState {
   modelRoot: THREE.Object3D | null;
   selectedPartId: string | null;
   needsRender: boolean;
+  /** FPS рендер-лупа (обновляется ~2 раза в секунду) — для статус-бара. */
+  fps: number;
   disposed: boolean;
   pointerDownAt: { x: number; y: number } | null;
   flight: CameraFlight | null;
@@ -157,6 +159,7 @@ export function createViewerState(options: ViewerOptions): ViewerState {
     modelRoot: null,
     selectedPartId: null,
     needsRender: true,
+    fps: 0,
     disposed: false,
     pointerDownAt: null,
     flight: null,

@@ -30,6 +30,11 @@ test('сцена инициализируется, панель деталей (
 
   // вкладка «Взрыв-схема» по умолчанию свёрнута
   await expect(page.locator('#acc-explode')).not.toHaveAttribute('open', '');
+
+  // тонкий статус-подвал: модель, детали, FPS/meshes
+  await expect(page.getByTestId('footer-status')).toContainText('scooter.glb');
+  await expect(page.getByTestId('footer-status')).toContainText('деталей:');
+  await expect(page.getByTestId('footer-stats')).toContainText('meshes');
 });
 
 test('взрыв-схема снимает выделение детали', async ({ page }) => {

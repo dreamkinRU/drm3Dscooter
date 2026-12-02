@@ -650,19 +650,21 @@ body {
   overflow: hidden;
 }
 
+/* левая рельса инструментов (Figma-стиль): вертикальная пилюля слева */
 #viewer-toolbar {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  left: 12px;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
   z-index: 5;
 }
 
 #camera-corner {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  bottom: 12px;
+  left: 12px;
   display: flex;
   gap: 6px;
   z-index: 5;
@@ -1419,7 +1421,7 @@ body {
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --footer-h: 46px;
+  --footer-h: 30px;
   --shadow-lg: 0 18px 60px rgba(0, 0, 0, 0.6);
 }
 
@@ -1450,12 +1452,10 @@ body {
 
 /* --- тулбар: segmented-панель с SVG-иконками (тултипы — title/aria-label) --- */
 #viewer-toolbar {
-  top: 12px;
-  right: 12px;
   gap: 2px;
-  padding: var(--space-1);
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 18px;
   background: var(--bg-raise);
   backdrop-filter: blur(10px);
   box-shadow: var(--glow);
@@ -1813,14 +1813,21 @@ dialog::backdrop {
 
 @media (max-width: 900px) {
   #viewer-toolbar {
-    max-width: calc(100vw - 24px);
+    flex-direction: row;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    max-width: calc(100vw - 24px);
+    top: 8px;
+    left: 8px;
+    border-radius: 14px;
   }
 
   #camera-corner {
-    top: 8px;
+    bottom: 8px;
     left: 8px;
+  }
+
+  .footer-hints {
+    display: none;
   }
 
   #app-footer {
@@ -1906,4 +1913,151 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ===== redesign (вариант 4.3): левый rail, тонкий статус-подвал, карточки, таблица редактора, контекстное меню ===== */
+
+/* тонкий подвал-статус */
+#app-footer {
+  height: var(--footer-h);
+  min-height: var(--footer-h);
+  padding: 0 12px;
+  gap: 10px;
+  font-size: 11px;
+}
+
+#app-footer .footer-logo {
+  font-size: 12px;
+}
+
+#app-footer .version {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.footer-status {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#footer-status {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.footer-hints {
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+#app-footer > button {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+#app-footer .icon-btn,
+#btn-help {
+  width: 26px;
+  height: 26px;
+}
+
+#app-footer #btn-catalog {
+  margin-left: auto;
+}
+
+/* правая панель — карточки */
+#part-details {
+  padding: 14px;
+}
+
+#right-accordion {
+  gap: 10px;
+}
+
+#right-accordion details {
+  border-radius: var(--radius-md);
+  box-shadow: var(--glow);
+}
+
+#part-groups,
+#part-details-body {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raise);
+}
+
+/* редактор деталей — таблица: чекбокс | меш | авто | действия | деталь */
+#mapping-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mapping-header,
+.mapping-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 46px 22px 22px minmax(96px, 140px);
+  gap: 4px;
+  align-items: center;
+}
+
+.mapping-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 2px 6px 4px;
+  background: var(--bg-panel);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.mapping-row {
+  margin: 2px 0;
+}
+
+.mapping-row select {
+  width: 100%;
+  max-width: none;
+}
+
+/* контекстное меню по детали */
+.ctx-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 190px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-raise);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-lg);
+}
+
+.ctx-menu[hidden] {
+  display: none;
+}
+
+.ctx-menu button {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctx-menu button:hover {
+  background: var(--accent-soft);
 }

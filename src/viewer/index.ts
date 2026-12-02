@@ -321,6 +321,14 @@ export class Viewer {
     this.hotspots.clearAnchorOverride(partId);
   }
 
+  getSelectedPartId(): string | null {
+    return this.parts.getSelectedPartId();
+  }
+
+  getFps(): number {
+    return this.state.fps;
+  }
+
   selectPart(partId: string | null, options: { focus?: boolean } = {}): void {
     this.parts.selectPart(partId, options);
   }
