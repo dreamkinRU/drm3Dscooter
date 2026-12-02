@@ -24,7 +24,8 @@ html,
 body {
   margin: 0;
   height: 100%;
-  overflow-x: hidden;
+  /* приложение — фиксированный shell 100dvh: страница не скроллится, футер всегда в пределах экрана */
+  overflow: hidden;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background:
     radial-gradient(1200px 600px at 80% -10%, rgba(125, 148, 173, 0.08), transparent 60%),
@@ -38,6 +39,7 @@ body {
   grid-template-columns: minmax(0, 1fr) 340px;
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100vh;
+  height: 100dvh;
 }
 
 #parts-panel {
@@ -175,11 +177,21 @@ body {
 .mapping-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
-  margin: 6px 0;
+  margin: 4px 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   font-size: 12px;
   color: var(--text-dim);
+}
+
+.mapping-mesh-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mapping-row select {
@@ -192,12 +204,47 @@ body {
   padding: 3px 6px;
 }
 
-.mapping-row.picked {
-  outline: 1px solid var(--accent);
-  background: var(--accent-soft);
-  border-radius: 8px;
-  padding: 2px 6px;
+.mapping-locate {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.mapping-locate:hover {
   color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mapping-locate .btn-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mapping-row.picked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+#mapping-selected {
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 #mapping-filter {
@@ -912,6 +959,8 @@ body {
   background: var(--bg-panel);
   backdrop-filter: blur(14px);
   overflow-y: auto;
+  min-height: 0;
+  min-width: 0;
 }
 
 #part-details h2 {

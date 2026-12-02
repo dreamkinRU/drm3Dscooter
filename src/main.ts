@@ -26,8 +26,9 @@ import {
   type ExplodeMode,
   type ExplodeSettings,
 } from './exploded-view';
-import { icons, injectIcons } from './ui/icons';
+import { icon, icons, injectIcons } from './ui/icons';
 import { showToast } from './ui/toast';
+import type { MeshPickInfo } from './viewer/types';
 import { initHelp } from './ui/help';
 import { initBottomSheet } from './ui/bottom-sheet';
 
@@ -43,6 +44,7 @@ const mappingFilterEl = document.querySelector<HTMLInputElement>('#mapping-filte
 const mappingAcceptAutoEl = document.querySelector<HTMLButtonElement>('#mapping-accept-auto');
 const mappingUndoEl = document.querySelector<HTMLButtonElement>('#mapping-undo');
 const mappingCounterEl = document.querySelector<HTMLElement>('#mapping-counter');
+const mappingSelectedEl = document.querySelector<HTMLElement>('#mapping-selected');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
@@ -117,6 +119,7 @@ if (
   !mappingAcceptAutoEl ||
   !mappingUndoEl ||
   !mappingCounterEl ||
+  !mappingSelectedEl ||
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
@@ -193,6 +196,7 @@ const mappingFilter = mappingFilterEl;
 const mappingAcceptAuto = mappingAcceptAutoEl;
 const mappingUndo = mappingUndoEl;
 const mappingCounter = mappingCounterEl;
+const mappingSelected = mappingSelectedEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
@@ -555,6 +559,7 @@ setupHotkeys();
 setupCompare();
 setupAr();
 setupMappingOpen();
+viewer.setMeshPickHandler(handleMeshPick);
 initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
 initBottomSheet(partDetails, sheetToggle, sheetHandle);
 renderDetails(null);
@@ -1178,11 +1183,53 @@ function setLoading(on: boolean): void {
   loadingOverlay.hidden = !on;
 }
 
-/** Панель ручного сопоставления мешей модели деталям каталога (когда авто-распознавание не сработало). */
+/** Строки редактора деталей по индексу mesh (заполняется в showMappingPanel). */
+const rowByMeshIndex = new Map<number, { row: HTMLElement; select: HTMLSelectElement }>();
+
+function setMappingSelected(meshIndex: number | null, meshName = ''): void {
+  if (meshIndex == null) {
+    mappingSelected.hidden = true;
+    mappingSelected.textContent = '';
+    return;
+  }
+  mappingSelected.hidden = false;
+  mappingSelected.textContent = `Выбрана в 3D: #${meshIndex} ${meshName || '(без имени)'}`;
+}
+
+/** Подсветить mesh в 3D и его строку в редакторе (клик по кнопке «в 3D» у строки). */
+function pickMappingRow(meshIndex: number, meshName: string): void {
+  viewer.highlightMeshByIndex(meshIndex);
+  setMappingSelected(meshIndex, meshName);
+  for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
+  const entry = rowByMeshIndex.get(meshIndex);
+  if (!entry) return;
+  entry.row.classList.add('picked');
+  entry.row.scrollIntoView({ block: 'nearest' });
+}
+
+/** Клик по детали на самой 3D-модели: всегда подсвечиваем mesh; пока открыт редактор — ещё и его строку в списке. */
+function handleMeshPick(info: MeshPickInfo): void {
+  if (info.meshIndex < 0) return;
+  if (mappingBlock.hidden) {
+    viewer.highlightMeshByIndex(info.meshIndex);
+    if (!info.partId) {
+      showToast(
+        `Деталь «${info.meshName || `#${info.meshIndex}`}» не распознана — откройте «Редактор деталей»`,
+        'warning',
+      );
+    }
+    return;
+  }
+  pickMappingRow(info.meshIndex, info.meshName);
+  rowByMeshIndex.get(info.meshIndex)?.select.focus();
+}
+
+/** Панель ручного сопоставления meshes модели деталям каталога (когда auto-распознавание не сработало). */
 function showMappingPanel(): void {
   accParts.open = true;
   mappingList.textContent = '';
   mappingFilter.value = '';
+  setMappingSelected(null);
   const meshList = viewer.getMeshList();
   const nameStats = loadNameStats();
   const suggestions: (PartSuggestion | null)[] = viewer
@@ -1203,6 +1250,7 @@ function showMappingPanel(): void {
     const row = document.createElement('label');
     row.className = 'mapping-row';
     const label = document.createElement('span');
+    label.className = 'mapping-mesh-name';
     label.textContent = `#${mesh.index} ${mesh.name || '(без имени)'}`;
     const badge = document.createElement('span');
     badge.className = 'mapping-suggest-badge';
@@ -1231,26 +1279,24 @@ function showMappingPanel(): void {
     baseSnapshot.push(select.value);
     if (suggestion) select.value = suggestion.partId;
     select.addEventListener('change', updateMappingCounter);
-    row.append(label, badge, select);
+    const locate = document.createElement('button');
+    locate.type = 'button';
+    locate.className = 'mapping-locate';
+    locate.dataset.testid = `mapping-locate-${i}`;
+    locate.title = 'Показать в 3D';
+    locate.setAttribute('aria-label', `Показать mesh #${mesh.index} в 3D`);
+    locate.append(icon('target', 'btn-icon'));
+    locate.addEventListener('click', () => pickMappingRow(mesh.index, mesh.name));
+    row.append(label, badge, locate, select);
     mappingList.appendChild(row);
     selects.push(select);
     rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
   });
 
   // click-to-identify: клик по мешу в 3D подсвечивает меш и его строку в списке, затем выбираем группу
-  const rowByMeshIndex = new Map<number, { row: HTMLElement; select: HTMLSelectElement }>();
+  rowByMeshIndex.clear();
   selects.forEach((select, i) => {
     rowByMeshIndex.set(Number(select.dataset.meshIndex), { row: rows[i].row, select });
-  });
-  viewer.setMeshPickHandler((info) => {
-    if (info.meshIndex < 0) return;
-    viewer.highlightMeshByIndex(info.meshIndex);
-    for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
-    const entry = rowByMeshIndex.get(info.meshIndex);
-    if (!entry) return;
-    entry.row.classList.add('picked');
-    entry.row.scrollIntoView({ block: 'nearest' });
-    entry.select.focus();
   });
 
   mappingFilter.oninput = () => {
@@ -1321,7 +1367,9 @@ function showMappingPanel(): void {
 
 function hideMappingPanel(): void {
   mappingBlock.hidden = true;
-  viewer.setMeshPickHandler(null);
+  for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
+  rowByMeshIndex.clear();
+  setMappingSelected(null);
   viewer.highlightMeshByIndex(null);
 }
 

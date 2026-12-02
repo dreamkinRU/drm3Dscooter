@@ -196,10 +196,22 @@ test('клик по мешу в 3D подсвечивает строку в ре
     () => document.querySelector('#mapping-list .mapping-row.picked select')?.getAttribute('data-mesh-index') ?? null,
   );
   expect(pickedIndex).toBe('3');
+  // индикатор выбранной в 3D детали
+  await expect(page.getByTestId('mapping-selected')).toContainText('#3');
+
+  // обратная связь: кнопка «Показать в 3D» у строки подсвечивает её (и mesh) — выбираем другую строку
+  await page.getByTestId('mapping-locate-1').click();
+  await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(1);
+  const relocatedIndex = await page.evaluate(
+    () => document.querySelector('#mapping-list .mapping-row.picked select')?.getAttribute('data-mesh-index') ?? null,
+  );
+  expect(relocatedIndex).toBe('1');
+  await expect(page.getByTestId('mapping-selected')).toContainText('#1');
 
   // после apply/закрытия панели подсветка снимается
   await page.getByTestId('mapping-accept-auto').click();
   await page.getByTestId('mapping-apply').click();
   await expect(page.locator('#mapping-block')).toBeHidden();
   await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(0);
+  await expect(page.getByTestId('mapping-selected')).toBeHidden();
 });
