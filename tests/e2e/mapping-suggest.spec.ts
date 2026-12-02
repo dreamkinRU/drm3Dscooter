@@ -262,3 +262,49 @@ test('кнопка режима редактирования: вход/выхо�
   await expect(page.locator('#mapping-block')).toBeHidden();
   await expect(page.getByTestId('btn-edit-parts')).not.toHaveClass(/active/);
 });
+
+test('merge: отмеченные чекбоксами объекты объединяются в один mesh', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+
+  const twoTris = [
+    -0.5, 0, 0.3, 0.5, 0, 0.3, 0, 0.4, 0.3,
+    -0.5, 0, -0.3, 0.5, 0, -0.3, 0, 0.4, -0.3,
+  ];
+  await page.locator('#model-file-input').setInputFiles({
+    name: 'merged.glb',
+    mimeType: 'model/gltf-binary',
+    buffer: buildMultiGlb([{ name: 'wheel_fender', translation: [0, 0.05, 0], positions: twoTris }]),
+  });
+
+  await page.getByTestId('acc-parts-summary').click();
+  await page.getByTestId('mapping-open').click();
+  await expect(page.locator('#mapping-block')).toBeVisible();
+  await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(1);
+
+  // split -> 2 строки, затем объединяем обратно
+  await page.getByTestId('mapping-split-0').click();
+  await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(2);
+  await expect(page.getByTestId('mapping-merge')).toBeDisabled();
+  await page.getByTestId('mapping-check-0').check();
+  await expect(page.getByTestId('mapping-merge')).toBeDisabled();
+  await page.getByTestId('mapping-check-1').check();
+  await expect(page.getByTestId('mapping-merge')).toBeEnabled();
+  await page.getByTestId('mapping-merge').click();
+  await expect(page.locator('#mapping-list .mapping-row')).toHaveCount(1);
+});
+
+test('контекстное меню по строке редактора: ПКМ -> «Показать в 3D» подсвечивает строку', async ({ page }) => {
+  await page.goto('/');
+  await waitForModel(page);
+  await page.getByTestId('acc-parts-summary').click();
+  await page.getByTestId('mapping-open').click();
+  await expect(page.locator('#mapping-block')).toBeVisible();
+
+  const row = page.locator('#mapping-list .mapping-row').nth(1);
+  await row.click({ button: 'right' });
+  await expect(page.locator('.ctx-menu')).toBeVisible();
+  await page.locator('.ctx-menu button', { hasText: 'Показать в 3D' }).click();
+  await expect(page.locator('#mapping-list .mapping-row.picked')).toHaveCount(1);
+  await expect(page.locator('.ctx-menu')).toBeHidden();
+});

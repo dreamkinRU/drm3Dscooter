@@ -6,6 +6,12 @@ async function waitForModel(page: import('@playwright/test').Page): Promise<void
   await expect(page.locator('.hotspot').first()).toBeAttached();
 }
 
+async function openExplode(page: import('@playwright/test').Page): Promise<void> {
+  const acc = page.locator('#acc-explode');
+  if ((await acc.getAttribute('open')) === null) await page.getByTestId('acc-explode-summary').click();
+  await expect(acc).toHaveAttribute('open', '');
+}
+
 /** Каталог теперь в модалке: открываем кнопкой в подвале. */
 async function openCatalog(page: import('@playwright/test').Page): Promise<void> {
   await page.getByTestId('btn-catalog').click();
@@ -464,6 +470,7 @@ test('взрыв-схема работает и при нераспознанн�
   await expect(status).toContainText('не распознаны');
   await expect(page.getByTestId('explode-hint')).toContainText('не распознаны');
 
+  await openExplode(page);
   await page.getByTestId('explode-range').fill('100');
   await expect(page.getByTestId('explode-value')).toHaveText('100%');
   await expect

@@ -45,6 +45,7 @@ const mappingAcceptAutoEl = document.querySelector<HTMLButtonElement>('#mapping-
 const mappingUndoEl = document.querySelector<HTMLButtonElement>('#mapping-undo');
 const mappingCounterEl = document.querySelector<HTMLElement>('#mapping-counter');
 const mappingSelectedEl = document.querySelector<HTMLElement>('#mapping-selected');
+const mappingMergeEl = document.querySelector<HTMLButtonElement>('#mapping-merge');
 const explodeRangeEl = document.querySelector<HTMLInputElement>('#explode-range');
 const explodeValueEl = document.querySelector<HTMLElement>('#explode-value');
 const explodeHintEl = document.querySelector<HTMLElement>('#explode-hint');
@@ -65,6 +66,8 @@ const partGroupsEl = document.querySelector<HTMLElement>('#part-groups');
 const clipRangeEl = document.querySelector<HTMLInputElement>('#clip-range');
 const clipValueEl = document.querySelector<HTMLElement>('#clip-value');
 const appVersionEl = document.querySelector<HTMLElement>('#app-version');
+const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
+const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
 const lightingEls = {
   key: document.querySelector<HTMLInputElement>('#light-key'),
   fill: document.querySelector<HTMLInputElement>('#light-fill'),
@@ -121,6 +124,7 @@ if (
   !mappingUndoEl ||
   !mappingCounterEl ||
   !mappingSelectedEl ||
+  !mappingMergeEl ||
   !explodeRangeEl ||
   !explodeValueEl ||
   !explodeHintEl ||
@@ -141,6 +145,8 @@ if (
   !clipRangeEl ||
   !clipValueEl ||
   !appVersionEl ||
+  !footerStatusEl ||
+  !footerStatsEl ||
   !lightingResetEl ||
   Object.values(lightingEls).some((el) => !el) ||
   !catalogSaveEl ||
@@ -199,6 +205,7 @@ const mappingAcceptAuto = mappingAcceptAutoEl;
 const mappingUndo = mappingUndoEl;
 const mappingCounter = mappingCounterEl;
 const mappingSelected = mappingSelectedEl;
+const mappingMerge = mappingMergeEl;
 const explodeRange = explodeRangeEl;
 const explodeValue = explodeValueEl;
 const explodeHint = explodeHintEl;
@@ -256,6 +263,9 @@ const loadingOverlay = loadingOverlayEl;
 injectIcons();
 
 // Версия сборки в шапке (из package.json через vite define) — помогает отличать деплои при баг-репортах
+const footerStatus = footerStatusEl as HTMLElement;
+const footerStats = footerStatsEl as HTMLElement;
+
 appVersionEl.textContent = `v${__APP_VERSION__}`;
 
 // Глобальные ловушки: любой необработанный error/unhandledrejection показываем в статусе загрузки,
@@ -568,10 +578,24 @@ initBottomSheet(partDetails, sheetToggle, sheetHandle);
 renderDetails(null);
 void loadModel();
 
+/** Тонкая статус-полоска в подвале: модель, детали, выделение, FPS/meshes. */
+function updateFooterStatus(): void {
+  const meshes = viewer.getMeshList().length;
+  const parts = viewer.getRegisteredPartIds().length;
+  const selId = viewer.getSelectedPartId();
+  const sel = selId ? demoCatalog[selId]?.name ?? selId : null;
+  footerStatus.textContent = `${modelKey()} · деталей: ${parts}${sel ? ` · выделено: ${sel}` : ''}`;
+  footerStats.textContent = `${viewer.getFps()} FPS · ${meshes} meshes`;
+}
+setInterval(updateFooterStatus, 500);
+updateFooterStatus();
+
 function setupExplode(): void {
   explodeRange.addEventListener('input', () => {
     explodeValue.textContent = `${explodeRange.value}%`;
     viewer.setExploded(Number(explodeRange.value) / 100);
+    // при разборке/сборке взрыв-схемы деталь больше не «остаётся выбранной»
+    viewer.selectPart(null);
   });
 
   // панель ручных настроек взрыв-схемы: режим направления + сила, с сохранением в localStorage
@@ -1233,10 +1257,52 @@ function handleMeshPick(info: MeshPickInfo): void {
 }
 
 /** Панель ручного сопоставления meshes модели деталям каталога (когда auto-распознавание не сработало). */
+/** Контекстное меню (ПКМ по строке редактора деталей / детали): «Показать в 3D», «Разделить объект». */
+const ctxMenu = document.createElement('div');
+ctxMenu.className = 'ctx-menu';
+ctxMenu.hidden = true;
+document.body.appendChild(ctxMenu);
+
+function hideCtxMenu(): void {
+  ctxMenu.hidden = true;
+}
+
+function showCtxMenu(x: number, y: number, items: { label: string; onClick: () => void }[]): void {
+  ctxMenu.textContent = '';
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => {
+      hideCtxMenu();
+      item.onClick();
+    });
+    ctxMenu.appendChild(btn);
+  }
+  ctxMenu.hidden = false;
+  const rect = ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left = `${Math.min(x, window.innerWidth - rect.width - 8)}px`;
+  ctxMenu.style.top = `${Math.min(y, window.innerHeight - rect.height - 8)}px`;
+}
+
+window.addEventListener('click', hideCtxMenu);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideCtxMenu();
+});
+
 function showMappingPanel(): void {
   accParts.open = true;
   mappingList.textContent = '';
   mappingFilter.value = '';
+  const header = document.createElement('div');
+  header.className = 'mapping-header';
+  header.setAttribute('aria-hidden', 'true');
+  for (const col of ['', 'Меш', 'Авто', '', '', 'Деталь']) {
+    const span = document.createElement('span');
+    span.textContent = col;
+    header.appendChild(span);
+  }
+  mappingList.appendChild(header);
   setMappingSelected(null);
   btnEditParts.classList.add('active');
   const meshList = viewer.getMeshList();
@@ -1246,6 +1312,7 @@ function showMappingPanel(): void {
     .getMeshSuggestInputs()
     .map((input) => suggestPart(demoCatalog, input, nameStats));
   const selects: HTMLSelectElement[] = [];
+  const checkboxes: HTMLInputElement[] = [];
   const rows: { row: HTMLElement; meshName: string }[] = [];
   // Снапшот "до превью": значения до pre-fill suggestion-ами — baseline для undo после accept-auto.
   const baseSnapshot: string[] = [];
@@ -1307,6 +1374,13 @@ function showMappingPanel(): void {
       updateMappingCounter();
       previewMappingLabels();
     });
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'mapping-check';
+    check.dataset.testid = `mapping-check-${i}`;
+    check.dataset.meshIndex = String(mesh.index);
+    check.title = 'Выбрать для объединения';
+    check.addEventListener('change', updateMergeButton);
     const locate = document.createElement('button');
     locate.type = 'button';
     locate.className = 'mapping-locate';
@@ -1323,9 +1397,17 @@ function showMappingPanel(): void {
     splitBtn.setAttribute('aria-label', `Разделить mesh #${mesh.index} на части`);
     splitBtn.append(icon('split', 'btn-icon'));
     splitBtn.addEventListener('click', () => splitMappingMesh(mesh.index, mesh.name));
-    row.append(label, badge, locate, splitBtn, select);
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showCtxMenu(e.clientX, e.clientY, [
+        { label: 'Показать в 3D', onClick: () => pickMappingRow(mesh.index, mesh.name) },
+        { label: 'Разделить объект', onClick: () => splitMappingMesh(mesh.index, mesh.name) },
+      ]);
+    });
+    row.append(check, label, badge, locate, splitBtn, select);
     mappingList.appendChild(row);
     selects.push(select);
+    checkboxes.push(check);
     rows.push({ row, meshName: (mesh.name || `#${mesh.index}`).toLowerCase() });
   });
 
@@ -1334,6 +1416,30 @@ function showMappingPanel(): void {
   selects.forEach((select, i) => {
     rowByMeshIndex.set(Number(select.dataset.meshIndex), { row: rows[i].row, select });
   });
+
+  // объединение выбранных (чекбоксами) meshes в один объект
+  function updateMergeButton(): void {
+    mappingMerge.disabled = checkboxes.filter((c) => c.checked).length < 2;
+  }
+  updateMergeButton();
+  mappingMerge.onclick = () => {
+    const indices = checkboxes
+      .filter((c) => c.checked)
+      .map((c) => Number(c.dataset.meshIndex))
+      .filter((n) => Number.isInteger(n));
+    const merged = viewer.mergeMeshesByIndices(demoCatalog, indices);
+    if (merged >= 2) {
+      saveModelMap(MAPPING_STORAGE_KEY, viewer.getPartMapping());
+      attachHotspots();
+      renderPartGroups();
+      renderPartSettingsLists();
+      updateExplodeHint();
+      showToast(`Объединено объектов: ${merged} — назначьте одну деталь`, 'ok');
+      showMappingPanel();
+    } else {
+      showToast('Отметьте минимум 2 объекта для объединения', 'warning');
+    }
+  };
 
   mappingFilter.oninput = () => {
     const query = mappingFilter.value.trim().toLowerCase();

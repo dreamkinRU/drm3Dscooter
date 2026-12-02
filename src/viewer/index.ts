@@ -217,6 +217,10 @@ export class Viewer {
     return this.parts.splitMeshByIndex(catalog, meshIndex);
   }
 
+  mergeMeshesByIndices(catalog: PartsCatalog, meshIndices: number[]): number {
+    return this.parts.mergeMeshesByIndices(catalog, meshIndices);
+  }
+
   setExploded(target: number): void {
     this.explode.setExploded(target);
   }
@@ -315,6 +319,14 @@ export class Viewer {
 
   clearAnchorOverride(partId: string): void {
     this.hotspots.clearAnchorOverride(partId);
+  }
+
+  getSelectedPartId(): string | null {
+    return this.parts.getSelectedPartId();
+  }
+
+  getFps(): number {
+    return this.state.fps;
   }
 
   selectPart(partId: string | null, options: { focus?: boolean } = {}): void {

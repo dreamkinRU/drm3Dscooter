@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { splitGeometryByComponents } from '../../src/mesh-split';
+import { mergeGeometries, splitGeometryByComponents } from '../../src/mesh-split';
 
 function makeGeometry(positions: number[], index?: number[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -94,5 +94,27 @@ describe('splitGeometryByComponents: interleaved-атрибуты (meshopt/кв�
       expect(pa.count).toBe(3);
       expect(na.getZ(0)).toBe(1);
     }
+  });
+});
+
+describe('mergeGeometries', () => {
+  it('объединяет две геометрии: вершины и индекс склеены с offset', () => {
+    const a = makeGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2]);
+    const b = makeGeometry([5, 0, 0, 6, 0, 0, 5, 1, 0], [0, 1, 2]);
+    const merged = mergeGeometries([a, b]);
+    expect(merged.getAttribute('position').count).toBe(6);
+    expect(merged.getIndex()?.count).toBe(6);
+    expect(merged.getIndex()?.getX(3)).toBe(3); // offset второго треугольника
+  });
+
+  it('работает с interleaved-атрибутами', () => {
+    const g = new THREE.BufferGeometry();
+    const data = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]);
+    const inter = new THREE.InterleavedBuffer(data, 6);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(inter, 3, 0));
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(inter, 3, 3));
+    const merged = mergeGeometries([g, g]);
+    expect(merged.getAttribute('position').count).toBe(6);
+    expect(merged.getAttribute('normal')).toBeInstanceOf(THREE.BufferAttribute);
   });
 });

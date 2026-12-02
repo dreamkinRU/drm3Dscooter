@@ -233,3 +233,45 @@ export function splitGeometryByComponents(geometry: THREE.BufferGeometry): THREE
   out.sort((a, b) => (b.getAttribute('position')?.count ?? 0) - (a.getAttribute('position')?.count ?? 0));
   return out;
 }
+
+/**
+ * Объединить несколько BufferGeometry в одну (для «объединения деталей» в редакторе).
+ * Все атрибуты de-interleave (работает и с InterleavedBufferAttribute), индекс собирается с offset.
+ */
+export function mergeGeometries(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  if (geoms.length === 0) return out;
+  const attrNames = Object.keys(geoms[0].attributes);
+  for (const name of attrNames) {
+    const itemSize = (geoms[0].attributes[name] as AnyAttribute).itemSize;
+    let total = 0;
+    for (const g of geoms) total += g.getAttribute(name)?.count ?? 0;
+    const arr = new Float32Array(total * itemSize);
+    let offset = 0;
+    for (const g of geoms) {
+      const attr = g.getAttribute(name) as AnyAttribute | undefined;
+      if (!attr) continue;
+      for (let i = 0; i < attr.count; i += 1) {
+        for (let c = 0; c < itemSize; c += 1) arr[(offset + i) * itemSize + c] = readComponent(attr, i, c);
+      }
+      offset += attr.count;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+  }
+  const indexParts: number[] = [];
+  let vertOffset = 0;
+  for (const g of geoms) {
+    const idx = g.getIndex();
+    const posCount = g.getAttribute('position')?.count ?? 0;
+    if (idx) {
+      for (let i = 0; i < idx.count; i += 1) indexParts.push(idx.getX(i) + vertOffset);
+    } else {
+      for (let i = 0; i < posCount; i += 1) indexParts.push(vertOffset + i);
+    }
+    vertOffset += posCount;
+  }
+  if (indexParts.length > 0) out.setIndex(indexParts);
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
+}

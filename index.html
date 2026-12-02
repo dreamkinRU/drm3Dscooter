@@ -37,7 +37,7 @@
       <section id="part-details" data-testid="part-details" aria-label="Панель деталей">
         <div id="sheet-handle" data-testid="sheet-handle" aria-hidden="true"><span class="grip"></span></div>
         <div id="right-accordion">
-          <details id="acc-explode" open>
+          <details id="acc-explode">
             <summary data-testid="acc-explode-summary">Взрыв-схема</summary>
             <div id="explode-block">
               <label class="hint" for="explode-range">Взрыв-схема <span id="explode-value" data-testid="explode-value">0%</span></label>
@@ -73,6 +73,7 @@
               <div class="mapping-toolbar">
                 <button id="mapping-accept-auto" type="button" data-testid="mapping-accept-auto">Принять все авто-предложения (≥60%)</button>
                 <button id="mapping-undo" type="button" data-testid="mapping-undo" disabled>Отменить</button>
+                <button id="mapping-merge" type="button" data-testid="mapping-merge" disabled>Объединить выбранные</button>
                 <span id="mapping-counter" class="hint" data-testid="mapping-counter"></span>
               </div>
               <p id="mapping-selected" class="hint" data-testid="mapping-selected" hidden></p>
@@ -102,6 +103,9 @@
     <footer id="app-footer" data-testid="app-footer">
       <span class="footer-logo">drm3Dscooter</span>
       <span id="app-version" class="version" data-testid="app-version"></span>
+      <span id="footer-status" class="footer-status" data-testid="footer-status"></span>
+      <span id="footer-stats" class="footer-status" data-testid="footer-stats"></span>
+      <span class="footer-hints">E взрыв · L метки · C сечение · R камера · S снимок · V сравнить · M рулетка</span>
       <button id="btn-help" type="button" data-testid="btn-help" data-icon="help" title="Как пользоваться (?)" aria-label="Как пользоваться (?)"></button>
       <button id="btn-catalog" type="button" data-testid="btn-catalog" data-icon="catalog" title="Каталог самокатов — сохранённые в браузере модели" aria-label="Каталог самокатов"><span class="btn-label">Каталог самокатов</span></button>
       <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" data-icon="upload" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)" aria-label="Загрузить свою модель (.glb / .fbx / .obj / .zip)"></button>
