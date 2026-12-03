@@ -53,6 +53,8 @@ body {
   background: var(--bg-panel);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .topbar-brand {
@@ -72,6 +74,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .topbar-spacer {
@@ -1166,9 +1170,15 @@ body {
 
 @media (max-width: 900px) {
   #app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     height: 100dvh;
+  }
+
+  /* топбар на узком экране не должен растягивать сетку: прячем имя модели и чип режима */
+  .topbar-model,
+  .topbar-mode {
+    display: none;
   }
 
   #part-details {
