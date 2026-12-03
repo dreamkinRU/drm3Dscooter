@@ -1364,6 +1364,9 @@ body {
   font-weight: 600;
   list-style: none;
   user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 #right-accordion summary::-webkit-details-marker {
@@ -1371,12 +1374,37 @@ body {
 }
 
 #right-accordion summary::before {
-  content: '▸ ';
+  content: '›';
+  display: inline-block;
   color: var(--text-dim);
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.18s ease, color 0.18s ease;
 }
 
 #right-accordion details[open] > summary::before {
-  content: '▾ ';
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.summary-icon {
+  display: inline-flex;
+  color: var(--text-dim);
+}
+
+.summary-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+#right-accordion details[open] {
+  border-color: var(--accent);
+  box-shadow: var(--glow);
+}
+
+#right-accordion details[open] > summary .summary-icon {
+  color: var(--accent);
 }
 
 #right-accordion details > div,
