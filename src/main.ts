@@ -102,6 +102,10 @@ const btnCatalogEl = document.querySelector<HTMLButtonElement>('#btn-catalog');
 const catalogModalEl = document.querySelector<HTMLDialogElement>('#catalog-modal');
 const catalogCloseEl = document.querySelector<HTMLButtonElement>('#catalog-close');
 const accPartsEl = document.querySelector<HTMLDetailsElement>('#acc-parts');
+const accExplodeEl = document.querySelector<HTMLDetailsElement>('#acc-explode');
+const accClipEl = document.querySelector<HTMLDetailsElement>('#acc-clip');
+const btnRailExplodeEl = document.querySelector<HTMLButtonElement>('#btn-rail-explode');
+const btnRailClipEl = document.querySelector<HTMLButtonElement>('#btn-rail-clip');
 const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open');
 const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
 const clipPartsEl = document.querySelector<HTMLElement>('#clip-parts');
@@ -175,6 +179,10 @@ if (
   !catalogModalEl ||
   !catalogCloseEl ||
   !accPartsEl ||
+  !accExplodeEl ||
+  !accClipEl ||
+  !btnRailExplodeEl ||
+  !btnRailClipEl ||
   !mappingOpenEl ||
   !explodePartsEl ||
   !clipPartsEl ||
@@ -258,6 +266,10 @@ const btnCatalog = btnCatalogEl;
 const catalogModal = catalogModalEl;
 const catalogClose = catalogCloseEl;
 const accParts = accPartsEl;
+const accExplode = accExplodeEl;
+const accClip = accClipEl;
+const btnRailExplode = btnRailExplodeEl;
+const btnRailClip = btnRailClipEl;
 const mappingOpen = mappingOpenEl;
 const explodeParts = explodePartsEl;
 const clipParts = clipPartsEl;
@@ -587,6 +599,7 @@ setupHotkeys();
 setupCompare();
 setupAr();
 setupMappingOpen();
+setupRailSections();
 viewer.setMeshPickHandler(handleMeshPick);
 initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
 initBottomSheet(partDetails, sheetToggle, sheetHandle);
@@ -937,6 +950,33 @@ function renderPartGroups(): void {
 /** Кнопка «Сопоставить меши вручную» в аккордеоне «Редактор деталей» — открывает панель маппинга в любой момент. */
 function setupMappingOpen(): void {
   mappingOpen.addEventListener('click', () => showMappingPanel());
+}
+
+/**
+ * Рельса-секции: иконки «Взрыв-схема»/«Сечение» открывают соответствующую секцию в правой панели.
+ * Правая панель — аккордеон: при открытии одной секции остальные сворачиваются, у активной секции
+ * в рельсе подсвечивается подпись.
+ */
+function setupRailSections(): void {
+  const sections: [HTMLDetailsElement, HTMLButtonElement][] = [
+    [accExplode, btnRailExplode],
+    [accClip, btnRailClip],
+  ];
+  const all = [accExplode, accParts, accClip];
+  for (const [acc, btn] of sections) {
+    btn.addEventListener('click', () => {
+      acc.open = !acc.open;
+    });
+    acc.addEventListener('toggle', () => {
+      btn.classList.toggle('active', acc.open);
+      if (acc.open) for (const other of all) if (other !== acc) other.open = false;
+    });
+  }
+  accParts.addEventListener('toggle', () => {
+    if (accParts.open) for (const other of all) if (other !== accParts) other.open = false;
+  });
+  btnRailExplode.classList.toggle('active', accExplode.open);
+  btnRailClip.classList.toggle('active', accClip.open);
 }
 
 function setupClipping(): void {
@@ -1323,11 +1363,6 @@ function showMappingPanel(): void {
   accParts.open = true;
   partDetails.classList.add('edit-mode');
   topbarMode.textContent = 'Редактор деталей';
-  // панель-таблица занимает правую панель: остальные аккордеоны сворачиваем (summary видимы)
-  for (const id of ['#acc-explode', '#acc-clip']) {
-    const acc = partDetails.querySelector<HTMLDetailsElement>(id);
-    if (acc) acc.open = false;
-  }
   mappingList.textContent = '';
   mappingFilter.value = '';
   const header = document.createElement('div');

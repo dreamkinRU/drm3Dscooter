@@ -86,6 +86,8 @@ export const icons: Record<string, string> = {
   'chevron-up': wrap('<path d="M6 14l6-6 6 6"/>'),
   split: wrap('<path d="M12 3v4"/><path d="M12 7l-5 5"/><path d="M12 7l5 5"/><rect x="3" y="12" width="6" height="8" rx="1.5"/><rect x="15" y="12" width="6" height="8" rx="1.5"/>'),
   box: wrap('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/>'),
+  explode: wrap('<circle cx="12" cy="12" r="2.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/>'),
+  clip: wrap('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15L15 4"/><path d="M9 20L20 9"/>'),
 };
 
 export function injectIcons(root: ParentNode = document): void {
