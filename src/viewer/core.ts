@@ -12,6 +12,7 @@ import {
 } from '../model-prepare';
 import { computeSplitX } from './compare';
 import { createGround, updateGround } from './ground';
+import type { ViewMode } from './types';
 import type { LightingSettings } from './types';
 import type { Viewer } from './index';
 
@@ -77,6 +78,10 @@ export class CoreModule {
 
     s.ground = createGround();
     v.scene.add(s.ground);
+
+    s.selectionBox = new THREE.Box3Helper(new THREE.Box3(), 0x7d94ad);
+    s.selectionBox.visible = false;
+    v.scene.add(s.selectionBox);
 
     v.compare.initScene();
     v.compare.createOverlays();
@@ -198,6 +203,44 @@ export class CoreModule {
     this.v.scene.add(root);
     this.frameObject(root);
     if (this.v.state.ground) updateGround(this.v.state.ground, root);
+    this.setViewMode(this.v.state.viewMode);
+  }
+
+  /** Режим отображения модели: заливка / каркас / рентген. Базовые значения материалов сохраняются в userData. */
+  setViewMode(mode: ViewMode): void {
+    const s = this.v.state;
+    s.viewMode = mode;
+    const root = s.modelRoot;
+    if (!root) return;
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        const mat = material as THREE.MeshStandardMaterial;
+        if (mode === 'wireframe') {
+          if (mesh.userData.baseWireframe === undefined) mesh.userData.baseWireframe = mat.wireframe;
+          mat.wireframe = true;
+        } else if (mesh.userData.baseWireframe !== undefined) {
+          mat.wireframe = mesh.userData.baseWireframe as boolean;
+        }
+        if (mode === 'xray') {
+          if (mesh.userData.baseOpacity === undefined) {
+            mesh.userData.baseOpacity = mat.opacity;
+            mesh.userData.baseTransparent = mat.transparent;
+            mesh.userData.baseDepthWrite = mat.depthWrite;
+          }
+          mat.transparent = true;
+          mat.opacity = 0.35;
+          mat.depthWrite = false;
+        } else if (mesh.userData.baseOpacity !== undefined) {
+          mat.opacity = mesh.userData.baseOpacity as number;
+          mat.transparent = mesh.userData.baseTransparent as boolean;
+          mat.depthWrite = mesh.userData.baseDepthWrite as boolean;
+        }
+      }
+    });
+    this.requestRender();
   }
 
   /**
@@ -215,6 +258,7 @@ export class CoreModule {
     this.v.scene.add(root);
     this.frameObject(root);
     if (this.v.state.ground) updateGround(this.v.state.ground, root);
+    this.setViewMode(this.v.state.viewMode);
   }
 
   /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окно рендера. */

@@ -70,6 +70,9 @@ const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
 const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
 const topbarModelEl = document.querySelector<HTMLElement>('#topbar-model');
 const topbarModeEl = document.querySelector<HTMLElement>('#topbar-mode');
+const btnViewShadedEl = document.querySelector<HTMLButtonElement>('#btn-view-shaded');
+const btnViewWireframeEl = document.querySelector<HTMLButtonElement>('#btn-view-wireframe');
+const btnViewXrayEl = document.querySelector<HTMLButtonElement>('#btn-view-xray');
 const lightingEls = {
   key: document.querySelector<HTMLInputElement>('#light-key'),
   fill: document.querySelector<HTMLInputElement>('#light-fill'),
@@ -184,7 +187,10 @@ if (
   !sheetHandleEl ||
   !loadingOverlayEl ||
   !topbarModelEl ||
-  !topbarModeEl
+  !topbarModeEl ||
+  !btnViewShadedEl ||
+  !btnViewWireframeEl ||
+  !btnViewXrayEl
 ) {
   throw new Error(
     'Нарушена структура DOM: требуются #viewer-container, #part-details, ' +
@@ -259,6 +265,9 @@ const clipLock = clipLockEl;
 const partDetails = partDetailsEl;
 const topbarModel = topbarModelEl;
 const topbarMode = topbarModeEl;
+const btnViewShaded = btnViewShadedEl;
+const btnViewWireframe = btnViewWireframeEl;
+const btnViewXray = btnViewXrayEl;
 const btnHelp = btnHelpEl;
 const helpModal = helpModalEl;
 const helpClose = helpCloseEl;
@@ -846,6 +855,18 @@ function setupViewerToolbar(): void {
     if (mappingBlock.hidden) showMappingPanel();
     else hideMappingPanel();
   });
+  // сегмент режима отображения модели в топбаре
+  const viewButtons: [HTMLButtonElement, 'shaded' | 'wireframe' | 'xray'][] = [
+    [btnViewShaded, 'shaded'],
+    [btnViewWireframe, 'wireframe'],
+    [btnViewXray, 'xray'],
+  ];
+  for (const [btn, mode] of viewButtons) {
+    btn.addEventListener('click', () => {
+      viewer.setViewMode(mode);
+      for (const [b] of viewButtons) b.classList.toggle('active', b === btn);
+    });
+  }
 }
 
 /** Группы быстрых кнопок деталей в правой панели (выше описания детали). */

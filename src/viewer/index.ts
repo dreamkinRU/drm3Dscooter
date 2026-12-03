@@ -18,6 +18,7 @@ import {
   type LightingSettings,
   type MeshPickInfo,
   type PartExplodeOverride,
+  type ViewMode,
   type ViewerOptions,
   type ViewerState,
 } from './types';
@@ -271,6 +272,10 @@ export class Viewer {
 
   setPartClipOverrides(overrides: Record<string, number>): void {
     this.clip.setPartClipOverrides(overrides);
+  }
+
+  setViewMode(mode: ViewMode): void {
+    this.core.setViewMode(mode);
   }
 
   setMeasureMode(on: boolean): void {

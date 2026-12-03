@@ -356,8 +356,29 @@ export class PartsModule {
     s.selectedPartId = partId;
     this.setHighlight(partId, true);
     if (partId && options.focus) this.v.core.focusPart(partId);
+    this.updateSelectionBox();
     this.v.requestRender();
     s.onPartSelect(partId);
+  }
+
+  /** Bounding-box рамка вокруг выбранной детали (как в 3D-редакторах). */
+  private updateSelectionBox(): void {
+    const s = this.v.state;
+    const box = s.selectionBox;
+    if (!box) return;
+    const part = s.selectedPartId ? s.parts.get(s.selectedPartId) : null;
+    if (!part || part.meshes.length === 0) {
+      box.visible = false;
+      return;
+    }
+    const b = new THREE.Box3();
+    for (const mesh of part.meshes) b.expandByObject(mesh);
+    if (b.isEmpty()) {
+      box.visible = false;
+      return;
+    }
+    box.box.copy(b);
+    box.visible = true;
   }
 
   private setHighlight(partId: string | null, on: boolean): void {
