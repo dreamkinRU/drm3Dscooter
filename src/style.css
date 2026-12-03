@@ -1598,6 +1598,29 @@ body {
   border-color: transparent;
 }
 
+/* подпись активного пункта рельсы (вариант 2: активный пункт разворачивается с названием) */
+#viewer-toolbar button {
+  gap: 8px;
+}
+
+.rail-label {
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+#viewer-toolbar button.active {
+  width: auto;
+  padding: 0 12px;
+  justify-content: flex-start;
+}
+
+#viewer-toolbar button.active .rail-label {
+  display: inline;
+}
+
 #viewer-toolbar button.active,
 #camera-corner button.active {
   color: var(--text);
