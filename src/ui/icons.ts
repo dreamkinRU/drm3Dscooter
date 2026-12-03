@@ -95,6 +95,7 @@ export const icons: Record<string, string> = {
 export function injectIcons(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
     const svg = icons[el.dataset.icon ?? ''];
-    if (svg && !el.querySelector('svg')) el.innerHTML = svg;
+    // вставляем SVG в начало, не затирая остальное содержимое (подписи .rail-label/.btn-label)
+    if (svg && !el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', svg);
   });
 }
