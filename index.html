@@ -51,7 +51,7 @@
         <div id="sheet-handle" data-testid="sheet-handle" aria-hidden="true"><span class="grip"></span></div>
         <div id="right-accordion">
           <details id="acc-explode">
-            <summary data-testid="acc-explode-summary">Взрыв-схема</summary>
+            <summary data-testid="acc-explode-summary"><span class="summary-icon" data-icon="explode"></span>Взрыв-схема</summary>
             <div id="explode-block">
               <label class="hint" for="explode-range">Взрыв-схема <span id="explode-value" data-testid="explode-value">0%</span></label>
               <input id="explode-range" data-testid="explode-range" type="range" min="0" max="100" value="0" />
@@ -78,7 +78,7 @@
             </div>
           </details>
           <details id="acc-parts">
-            <summary data-testid="acc-parts-summary">Редактор деталей</summary>
+            <summary data-testid="acc-parts-summary"><span class="summary-icon" data-icon="edit"></span>Редактор деталей</summary>
             <button id="mapping-open" type="button" data-testid="mapping-open">Сопоставить меши вручную</button>
             <div id="mapping-block" hidden>
               <p class="hint">Кликните по детали в 3D — она подсветится, а её строка найдётся в списке ниже. Затем выберите группу детали:</p>
@@ -95,7 +95,7 @@
             </div>
           </details>
           <details id="acc-clip" open>
-            <summary data-testid="acc-clip-summary">Сечение</summary>
+            <summary data-testid="acc-clip-summary"><span class="summary-icon" data-icon="clip"></span>Сечение</summary>
             <div id="clip-block">
               <label class="hint" for="clip-range">Общее сечение сверху <span id="clip-value" data-testid="clip-value">0%</span></label>
               <input id="clip-range" data-testid="clip-range" type="range" min="0" max="100" value="0" />
