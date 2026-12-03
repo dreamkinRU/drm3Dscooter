@@ -1596,27 +1596,37 @@ body {
 /* --- тулбар: segmented-панель с SVG-иконками (тултипы — title/aria-label) --- */
 #viewer-toolbar {
   gap: 2px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--bg-raise);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--glow);
+  padding: 6px 4px;
+  /* без рамки и подложки: пункты-строки с иконкой + подписью (как на референсе) */
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 #viewer-toolbar button,
 #camera-corner button {
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  width: auto;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-dim);
-  font-size: 0;
+  font-size: 12px;
+}
+
+#viewer-toolbar button svg,
+#camera-corner button svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
 }
 
 #viewer-toolbar button:hover,
@@ -1626,23 +1636,25 @@ body {
   border-color: transparent;
 }
 
-/* подпись активного пункта рельсы (вариант 2: активный пункт разворачивается с названием) */
-#viewer-toolbar button {
-  gap: 8px;
-}
-
+/* подпись у каждого пункта рельсы видна всегда */
 .rail-label {
-  display: none;
+  display: inline;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--text-dim);
   white-space: nowrap;
 }
 
+#viewer-toolbar button.active .rail-label,
+#viewer-toolbar button:hover .rail-label {
+  color: var(--text);
+}
+
 #viewer-toolbar button.active {
-  width: auto;
-  padding: 0 12px;
-  justify-content: flex-start;
+  width: 100%;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 #viewer-toolbar button.active .rail-label {
@@ -1985,6 +1997,18 @@ dialog::backdrop {
     top: 8px;
     left: 8px;
     border-radius: 14px;
+  }
+
+  /* на узком экране рельса горизонтальная — подписи прячем, остаются иконки */
+  #viewer-toolbar button {
+    min-width: 34px;
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .rail-label {
+    display: none;
   }
 
   #camera-corner {
