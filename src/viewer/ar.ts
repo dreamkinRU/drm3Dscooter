@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ArSession } from '../ar-mode';
 import type { Viewer } from './index';
 
 /** Обёртка над src/ar-mode.ts: запуск/остановка WebXR AR-сессии поверх текущей сцены. */
@@ -10,6 +9,8 @@ export class ArModule {
   async startAR(): Promise<boolean> {
     const s = this.v.state;
     if (s.arSession?.isActive()) return true;
+    // AR-модуль грузим лениво: WebXR-код не нужен большинству пользователей и не тянет initial bundle
+    const { ArSession } = await import('../ar-mode');
     const session = new ArSession(this.v.renderer, this.v.scene, this.v.camera, () => s.modelRoot, {
       // в AR не должно быть десктопного вида: прячем «пол», фон сцены и саму модель в исходной позе —
       // в AR показываем только размещённый клон; по выходу всё вернём

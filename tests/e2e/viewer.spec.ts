@@ -692,6 +692,14 @@ test('мобильная версия (390px): подвал с логотипо�
     const box = await page.locator('.hotspot').nth(i).boundingBox();
     if (box) expect(box.x + box.width).toBeLessThanOrEqual(390 + 1);
   }
+
+  // мобильный контракт: ни рельса, ни футер, ни топбар не выходят за вьюпорт по горизонтали
+  for (const sel of ['#topbar', '#viewer-toolbar', '#app-footer']) {
+    const box = await page.locator(sel).boundingBox();
+    expect(box).not.toBeNull();
+    expect((box as { x: number; width: number }).x).toBeGreaterThanOrEqual(-1);
+    expect((box as { x: number; width: number }).x + (box as { width: number }).width).toBeLessThanOrEqual(390 + 1);
+  }
 });
 
 test('каталог — модалка по кнопке в подвале, а не всегда на экране', async ({ page }) => {

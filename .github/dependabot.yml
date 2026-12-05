@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      weekly: true
+    open-pull-requests-limit: 5
+    reviewers: [dreamkinRU]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      weekly: true
+    open-pull-requests-limit: 3
+    reviewers: [dreamkinRU]

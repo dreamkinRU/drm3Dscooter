@@ -1321,6 +1321,8 @@ function setupUpload(): void {
 }
 
 
+const MAX_MODEL_FILE_MB = 50;
+
 async function handleModelUpload(file: File): Promise<void> {
   hideMappingPanel();
   resetExplode();
@@ -1328,6 +1330,15 @@ async function handleModelUpload(file: File): Promise<void> {
   catalogSave.disabled = true;
   setLoading(true);
   setUploadStatus(`Загружаю «${file.name}»…`, 'info');
+  // guard: слишком большой файл likely повесит мобильный браузер
+  if (file.size > MAX_MODEL_FILE_MB * 1024 * 1024) {
+    setLoading(false);
+    setUploadStatus(
+      `Файл ${file.name} весит ${(file.size / 1024 / 1024).toFixed(0)} МБ — больше лимита ${MAX_MODEL_FILE_MB} МБ. Сконвертируйте модель (например, через scripts/optimize-model.mjs)`,
+      'warning',
+    );
+    return;
+  }
   try {
     // таймаут: если парсинг завис (большой OBJ/FBX), показываем ошибку вместо "пустоты"
     const model = await Promise.race([

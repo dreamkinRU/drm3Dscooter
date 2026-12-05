@@ -85,3 +85,10 @@ WebGL в headless-CI — софтверный (SwiftShader, флаг `--enable-u
 - Работайте в ветке вида `vibe/<тема>` или `fix/<тема>`, PR — в `main`.
 - Перед PR локально: `npm run lint && npm run check && npm test && npm run test:coverage && npm run build`.
   E2e желательно прогнать хотя бы один раз: `npm run build && npm run test:e2e`.
+
+## Ветки и PR
+- Ветки задач: `vibe/<short-slug>-93e0a1`; PR открываем как draft, в `main` мержим после зелёного CI.
+- Коммиты — conventional (`feat:`, `fix:`, `ui:`, `docs:`, `chore:`, `test:`).
+- Новые интерактивные UI-элементы получают стабильный `data-testid` (на них завязаны e2e).
+- Покрытие целевых модулей — ≥80% (порог в `vite.config.ts`).
+- Архитектура и карта модулей — `docs/architecture.md`.

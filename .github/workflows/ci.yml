@@ -24,6 +24,9 @@ jobs:
       - name: Установка зависимостей
         run: npm install --no-audit --no-fund
 
+      - name: npm audit (уязвимости зависимостей)
+        run: npm audit --audit-level=high
+
       - name: ESLint
         run: npm run lint
 
@@ -113,9 +116,11 @@ jobs:
 
       # deploy-pages@v4 публикует артефакт, созданный именно upload-pages-artifact
       # (имя github-pages), а не обычный upload-artifact из шага сборки
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          retries: 2
