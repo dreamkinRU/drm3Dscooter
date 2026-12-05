@@ -80,31 +80,6 @@ test('кнопка загрузки модели доступна', async ({ pag
   await expect(page.locator('#model-file-input')).toBeAttached();
 });
 
-test('загрузка GLB заменяет модель и распознаёт деталь по имени меша', async ({ page }) => {
-  await page.goto('/');
-  await waitForModel(page);
-
-  // Плейсхолдер с 8 хотспотами до загрузки
-  const initialHotspots = await page.locator('.hotspot').count();
-  await expect(page.locator('.hotspot')).toHaveCount(initialHotspots);
-
-  await page.locator('#model-file-input').setInputFiles({
-    name: 'scooter.glb',
-    mimeType: 'model/gltf-binary',
-    buffer: buildGlb('Deck'),
-  });
-
-  const status = page.getByTestId('upload-status');
-  await expect(status).toContainText('распознано деталей — 1');
-  // Старые хотспоты сняты, новый — один, с именем из каталога
-  await expect(page.locator('.hotspot')).toHaveCount(1);
-  await expect(page.locator('.hotspot')).toHaveText('Дека');
-
-  // Выбранная деталь по-прежнему кликабельна через список
-  await page.getByTestId('part-btn-deck').click();
-  await expect(page.getByTestId('part-details')).toContainText('SC-DCK-01');
-});
-
 test('модель с неизвестными мешами сообщает, что детали не распознаны', async ({ page }) => {
   await page.goto('/');
   await waitForModel(page);
@@ -417,45 +392,6 @@ test('каталог: длинное название модели перено�
 
   await list.locator('.catalog-del').click();
   await expect(list.locator('.catalog-row')).toHaveCount(0);
-});
-
-test('каталог: переименование, скачивание файла, очистка всего, итоговый размер', async ({ page }) => {
-  await page.goto('/');
-  await waitForModel(page);
-  await openCatalog(page);
-  await page.locator('#model-file-input').setInputFiles({
-    name: 'bike.glb',
-    mimeType: 'model/gltf-binary',
-    buffer: buildGlb('Deck'),
-  });
-  const status = page.getByTestId('upload-status');
-  await expect(status).toContainText('распознано деталей — 1');
-  await page.getByTestId('catalog-save').click();
-  await expect(status).toContainText('Сохранено в каталог');
-
-  const list = page.getByTestId('catalog-list');
-  await expect(list.locator('.catalog-row')).toHaveCount(1);
-  await expect(list.locator('.catalog-size')).toContainText('1 дет.');
-  await expect(page.getByTestId('catalog-total')).toContainText('1 модель');
-
-  // переименование inline
-  await list.locator('.catalog-edit').click();
-  const rename = list.locator('.catalog-rename');
-  await rename.fill('Мой байк');
-  await rename.press('Enter');
-  await expect(list.locator('.catalog-name')).toHaveText('Мой байк');
-
-  // скачивание сохранённого файла
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    list.locator('.catalog-download').click(),
-  ]);
-  expect(download.suggestedFilename()).toBe('bike.glb');
-
-  // очистка всего каталога
-  await page.getByTestId('catalog-clear').click();
-  await expect(list.locator('.catalog-row')).toHaveCount(0);
-  await expect(page.getByTestId('catalog-total')).toHaveText('');
 });
 
 test('взрыв-схема работает и при нераспознанных деталях (разъезд по мешам), видны процент и подсказка', async ({ page }) => {

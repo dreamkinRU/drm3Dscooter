@@ -14,6 +14,14 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // three + bvh — отдельным вендорным чанком; AR-модуль и так грузится лениво из viewer/ar.ts
+        manualChunks: {
+          three: ['three', 'three-mesh-bvh'],
+        },
+      },
+    },
   },
   test: {
     include: ['tests/unit/**/*.test.ts'],
