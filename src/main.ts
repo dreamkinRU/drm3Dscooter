@@ -71,7 +71,7 @@ const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
 const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
 const topbarModelEl = document.querySelector<HTMLElement>('#topbar-model');
-const topbarVersionEl = document.querySelector<HTMLElement>('#topbar-version');
+const btnHardReloadEl = document.querySelector<HTMLButtonElement>('#btn-hard-reload');
 const btnViewShadedEl = document.querySelector<HTMLButtonElement>('#btn-view-shaded');
 const btnViewWireframeEl = document.querySelector<HTMLButtonElement>('#btn-view-wireframe');
 const btnViewXrayEl = document.querySelector<HTMLButtonElement>('#btn-view-xray');
@@ -213,7 +213,7 @@ if (
   !sheetHandleEl ||
   !loadingOverlayEl ||
   !topbarModelEl ||
-  !topbarVersionEl ||
+  !btnHardReloadEl ||
   !btnViewShadedEl ||
   !btnViewWireframeEl ||
   !btnViewXrayEl
@@ -302,7 +302,7 @@ const clipParts = clipPartsEl;
 const clipLock = clipLockEl;
 const partDetails = partDetailsEl;
 const topbarModel = topbarModelEl;
-const topbarVersion = topbarVersionEl;
+const btnHardReload = btnHardReloadEl;
 const btnViewShaded = btnViewShadedEl;
 const btnViewWireframe = btnViewWireframeEl;
 const btnViewXray = btnViewXrayEl;
@@ -320,7 +320,21 @@ const footerStatus = footerStatusEl as HTMLElement;
 const footerStats = footerStatsEl as HTMLElement;
 
 appVersionEl.textContent = `v${__APP_VERSION__}`;
-topbarVersion.textContent = `v${__APP_VERSION__}`;
+// версия приложения — единожды в статус-подвале (#app-version), в шапке не дублируем
+/** Жёсткий перезапуск: чистим Cache Storage и service worker'ы, затем reload (настройки в localStorage не трогаем). */
+btnHardReload.addEventListener('click', () => {
+  void (async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch { /* caches может не быть (http) */ }
+    try {
+      const regs = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+      await Promise.all(regs.map((r) => r.unregister()));
+    } catch { /* нет SW */ }
+    window.location.reload();
+  })();
+});
 
 // Глобальные ловушки: любой необработанный error/unhandledrejection показываем в статусе загрузки,
 // чтобы "пустой экран без ошибки" больше не возникал

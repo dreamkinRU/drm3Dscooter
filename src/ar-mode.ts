@@ -183,8 +183,8 @@ export class ArSession {
     // до первого тапа по hit держим модель на 1.5 м перед камерой: в start() поза камеры ещё
     // десктопная (до 1-го XR-кадра), и модель могла оказаться не в поле зрения
     if (this.placed && !this.userPlaced) this.placeFallback(false);
-    // модель не должна улетать за пределы экрана из-за неверного позиционирования
-    this.clampPlacedToScreen();
+    // clamp в каждом кадре НЕ делаем: при вращении камеры модель временно уходит за край —
+    // и не должна дёргаться; «анти-вылет» применяем только при установке/перемещении (placeAt/moveToWorld)
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -230,7 +230,8 @@ export class ArSession {
     this.camera.updateMatrixWorld();
     const center = new THREE.Box3().setFromObject(this.placed).getCenter(new THREE.Vector3());
     const ndc = center.clone().project(this.camera);
-    if (ndc.z < -1 || ndc.z > 1) return; // за камерой — не дёргаем
+    // за камерой (пользователь отвернулся) — не дёргаем, иначе модель «скачет» при повороте
+    if (ndc.z > 1) return;
     const nx = Math.min(Math.max(ndc.x, -margin), margin);
     const ny = Math.min(Math.max(ndc.y, -margin), margin);
     if (nx === ndc.x && ny === ndc.y) return;
@@ -336,6 +337,8 @@ export class ArSession {
     this.placed.position.set(px, floorY, pz);
     this.placed.quaternion.set(qx, qy, qz, qw);
     this.placed.visible = true;
+    // модель не должна улетать за пределы экрана из-за неверного позиционирования
+    this.clampPlacedToScreen();
     if (notify) this.options.onPlaced?.();
   }
 
@@ -363,6 +366,7 @@ export class ArSession {
     if (this.locked || !this.placed) return;
     this.placed.position.x += dx;
     this.placed.position.z += dz;
+    this.clampPlacedToScreen();
   }
 
   /** Переместить модель в указанную точку плоскости XZ (для drag по экрану). */
@@ -370,6 +374,7 @@ export class ArSession {
     if (this.locked || !this.placed) return;
     this.placed.position.x = p.x;
     this.placed.position.z = p.z;
+    this.clampPlacedToScreen();
   }
 
   /** Y размещённой модели (плоскость перетаскивания) либо null. */

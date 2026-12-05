@@ -187,6 +187,12 @@ export class HotspotsModule {
     // позиционируем относительно контейнера вьюера (канвас заполняет его целиком),
     // на узком экране рельса перекрывает левую часть — метки не загоняем под неё
     const rect = this.v.container.getBoundingClientRect();
+    // на реальном телефоне aspect камеры может рассинхронизироваться с размером контейнера
+    // (URL-bar/visualViewport) — тогда проекции меток «уплывают»; чиним сразу
+    if (rect.width > 0 && rect.height > 0) {
+      const want = rect.width / rect.height;
+      if (Math.abs(this.v.camera.aspect - want) / want > 0.02) this.v.refreshLayout();
+    }
     const rail = document.getElementById('viewer-toolbar');
     const railW =
       window.innerWidth <= 900 && rail ? rail.getBoundingClientRect().width + 8 : 0;
@@ -205,8 +211,27 @@ export class HotspotsModule {
     }
     const MIN_GAP = 26;
     visible.sort((a, b) => a.y - b.y || a.x - b.x);
-    for (let i = 1; i < visible.length; i += 1) {
-      if (visible[i].y - visible[i - 1].y < MIN_GAP) visible[i].y = visible[i - 1].y + MIN_GAP;
+    // de-clutter в 2D: несколько проходов разводим пересекающиеся метки в обе стороны,
+    // а не выстраиваем вертикальной колонкой (иначе метки «болтаются в стороне» от деталей)
+    for (let pass = 0; pass < 4; pass += 1) {
+      for (let i = 0; i < visible.length; i += 1) {
+        for (let j = i + 1; j < visible.length; j += 1) {
+          const a = visible[i];
+          const b = visible[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < MIN_GAP && dist > 1e-6) {
+            const push = (MIN_GAP - dist) / 2;
+            const ux = dx / dist;
+            const uy = dy / dist;
+            a.x -= ux * push;
+            a.y -= uy * push;
+            b.x += ux * push;
+            b.y += uy * push;
+          }
+        }
+      }
     }
     for (const { hotspot, x, y } of visible) {
       // на узком экране (телефон) метка не должна уходить за край — прижимаем внутрь
