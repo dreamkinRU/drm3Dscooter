@@ -127,6 +127,8 @@ export class ArSession {
     this.session = session;
     this.active = true;
     this.options.onStart?.();
+    // модель должна быть видна сразу при входе в AR, не дожидаясь tap/hit-test
+    this.placeFallback();
     session.addEventListener('end', this.handleEnd);
     session.addEventListener('select', this.handleSelect);
     try {

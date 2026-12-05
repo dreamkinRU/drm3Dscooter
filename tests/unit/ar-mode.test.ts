@@ -66,3 +66,58 @@ describe('computeArTargetPoint', () => {
     expect(Math.hypot(t.x, t.z)).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('ArSession размещение модели (mock XR)', () => {
+  it('при старте AR модель сразу появляется в сцене видимой', async () => {
+    const { ArSession } = await import('../../src/ar-mode');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
+    const model = new THREE.Group();
+    model.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), new THREE.MeshBasicMaterial()));
+    model.visible = false; // как в onStart: десктопная модель скрыта
+    scene.add(model);
+
+    const listeners: Record<string, ((e?: unknown) => void)[]> = {};
+    const session = {
+      addEventListener: (t: string, fn: (e?: unknown) => void) => {
+        (listeners[t] ??= []).push(fn);
+      },
+      removeEventListener: () => {},
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      requestHitTestSource: async () => null,
+      end: async () => {},
+    } as unknown as XRSession;
+    const renderer = {
+      xr: {
+        enabled: false,
+        setReferenceSpaceType: () => {},
+        setSession: async () => {},
+        getReferenceSpace: () => ({}),
+      },
+      render: () => {},
+    } as unknown as THREE.WebGLRenderer;
+
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async () => true,
+        requestSession: async () => session,
+      },
+    });
+
+    const ar = new ArSession(renderer, scene, camera, () => model, {});
+    const ok = await ar.start();
+    expect(ok).toBe(true);
+    // placeFallback при старте: в сцене есть видимый клон модели
+    const placed = scene.children.find((c) => c !== model && c.type === 'Group') as THREE.Group | undefined;
+    expect(placed).toBeTruthy();
+    expect(placed?.visible).toBe(true);
+    let sawVisibleMesh = false;
+    placed?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible) sawVisibleMesh = true;
+    });
+    expect(sawVisibleMesh).toBe(true);
+    ar.stop();
+  });
+});
