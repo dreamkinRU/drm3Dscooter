@@ -1,5 +1,5 @@
 import './style.css';
-import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
+import { DEFAULT_LIGHTING, Viewer, type EnvironmentPreset, type LightingSettings } from './viewer';
 import {
   catalogId,
   clearCatalog,
@@ -106,6 +106,12 @@ const accExplodeEl = document.querySelector<HTMLDetailsElement>('#acc-explode');
 const accClipEl = document.querySelector<HTMLDetailsElement>('#acc-clip');
 const btnRailExplodeEl = document.querySelector<HTMLButtonElement>('#btn-rail-explode');
 const btnRailClipEl = document.querySelector<HTMLButtonElement>('#btn-rail-clip');
+const accEnvEl = document.querySelector<HTMLDetailsElement>('#acc-env');
+const btnRailEnvEl = document.querySelector<HTMLButtonElement>('#btn-rail-env');
+const arBarEl = document.querySelector<HTMLElement>('#ar-bar');
+const arScaleDownEl = document.querySelector<HTMLButtonElement>('#ar-scale-down');
+const arScaleUpEl = document.querySelector<HTMLButtonElement>('#ar-scale-up');
+const btnHintsToggleEl = document.querySelector<HTMLButtonElement>('#btn-hints-toggle');
 const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open');
 const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
 const clipPartsEl = document.querySelector<HTMLElement>('#clip-parts');
@@ -183,6 +189,12 @@ if (
   !accClipEl ||
   !btnRailExplodeEl ||
   !btnRailClipEl ||
+  !accEnvEl ||
+  !btnRailEnvEl ||
+  !arBarEl ||
+  !arScaleDownEl ||
+  !arScaleUpEl ||
+  !btnHintsToggleEl ||
   !mappingOpenEl ||
   !explodePartsEl ||
   !clipPartsEl ||
@@ -270,6 +282,12 @@ const accExplode = accExplodeEl;
 const accClip = accClipEl;
 const btnRailExplode = btnRailExplodeEl;
 const btnRailClip = btnRailClipEl;
+const accEnv = accEnvEl;
+const btnRailEnv = btnRailEnvEl;
+const arBar = arBarEl;
+const arScaleDown = arScaleDownEl;
+const arScaleUp = arScaleUpEl;
+const btnHintsToggle = btnHintsToggleEl;
 const mappingOpen = mappingOpenEl;
 const explodeParts = explodePartsEl;
 const clipParts = clipPartsEl;
@@ -525,7 +543,10 @@ function renderPartSettingsLists(): void {
 
 const viewer = new Viewer(container, {
   onAnchorsChange: (anchors) => saveAnchorsForCurrentModel(anchors),
-  onArStateChange: (active) => btnAr.classList.toggle('active', active),
+  onArStateChange: (active) => {
+    btnAr.classList.toggle('active', active);
+    arBar.hidden = !active;
+  },
   onPartSelect: (partId) => {
     for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
       btn.classList.toggle('active', btn.dataset.partId === partId);
@@ -600,6 +621,9 @@ setupCompare();
 setupAr();
 setupMappingOpen();
 setupRailSections();
+setupEnvironment();
+setupHintsToggle();
+setupMobileSections();
 viewer.setMeshPickHandler(handleMeshPick);
 initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
 initBottomSheet(partDetails, sheetToggle, sheetHandle);
@@ -788,6 +812,20 @@ function setupAr(): void {
       }
     });
   });
+  // размер модели в AR кнопками +/-
+  arScaleDown.addEventListener('click', () => viewer.arAdjustScale(0.8));
+  arScaleUp.addEventListener('click', () => viewer.arAdjustScale(1.25));
+  // перемещение модели пальцем: drag по экрану в AR-режиме
+  let arDragging = false;
+  container?.addEventListener('pointerdown', () => {
+    if (viewer.isArActive()) arDragging = true;
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (arDragging && viewer.isArActive()) viewer.arScreenDragTo(event.clientX, event.clientY);
+  });
+  window.addEventListener('pointerup', () => {
+    arDragging = false;
+  });
 }
 
 function setupCompare(): void {
@@ -961,8 +999,9 @@ function setupRailSections(): void {
   const sections: [HTMLDetailsElement, HTMLButtonElement][] = [
     [accExplode, btnRailExplode],
     [accClip, btnRailClip],
+    [accEnv, btnRailEnv],
   ];
-  const all = [accExplode, accParts, accClip];
+  const all = [accExplode, accParts, accClip, accEnv];
   for (const [acc, btn] of sections) {
     btn.addEventListener('click', () => {
       acc.open = !acc.open;
@@ -977,6 +1016,58 @@ function setupRailSections(): void {
   });
   btnRailExplode.classList.toggle('active', accExplode.open);
   btnRailClip.classList.toggle('active', accClip.open);
+  btnRailEnv.classList.toggle('active', accEnv.open);
+}
+
+/** Секция «Окружение»: пресеты фона сцены / пола под моделью. */
+function setupEnvironment(): void {
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#env-block [data-env]'));
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.env as EnvironmentPreset;
+      viewer.setEnvironment(preset);
+      for (const b of buttons) b.classList.toggle('active', b === btn);
+    });
+  }
+}
+
+/**
+ * Подсказки (title) у кнопок левой рельсы: на мобильном по умолчанию выключены,
+ * включаются переключателем «Подсказки» в футере.
+ */
+function setupHintsToggle(): void {
+  const railButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#viewer-toolbar button'));
+  for (const b of railButtons) if (b.title) b.dataset.hint = b.title;
+  const mq = window.matchMedia('(max-width: 900px)');
+  let hintsOn = !mq.matches;
+  const apply = (): void => {
+    document.body.classList.toggle('hints-on', hintsOn);
+    btnHintsToggle.classList.toggle('active', hintsOn);
+    for (const b of railButtons) {
+      if (hintsOn && b.dataset.hint) b.title = b.dataset.hint;
+      else b.removeAttribute('title');
+    }
+  };
+  btnHintsToggle.addEventListener('click', () => {
+    hintsOn = !hintsOn;
+    apply();
+  });
+  mq.addEventListener('change', (e) => {
+    hintsOn = !e.matches;
+    apply();
+  });
+  apply();
+}
+
+/** На мобильном все секции-аккордеоны свёрнуты по умолчанию (максимум обзора 3D). */
+function setupMobileSections(): void {
+  const mq = window.matchMedia('(max-width: 900px)');
+  const collapse = (): void => {
+    if (!mq.matches) return;
+    for (const acc of [accExplode, accParts, accClip, accEnv]) acc.open = false;
+  };
+  mq.addEventListener('change', collapse);
+  collapse();
 }
 
 function setupClipping(): void {

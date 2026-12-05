@@ -148,7 +148,12 @@ export class HotspotsModule {
   /** Проецирует anchor всех меток на экран и расставляет их с минимальным зазором по вертикали (~24px). */
   updateHotspots(): void {
     const s = this.v.state;
-    const rect = this.v.renderer.domElement.getBoundingClientRect();
+    // позиционируем относительно контейнера вьюера (канвас заполняет его целиком),
+    // на узком экране рельса перекрывает левую часть — метки не загоняем под неё
+    const rect = this.v.container.getBoundingClientRect();
+    const rail = document.getElementById('viewer-toolbar');
+    const railW =
+      window.innerWidth <= 900 && rail ? rail.getBoundingClientRect().width + 8 : 0;
     const projected = new THREE.Vector3();
     const visible: { hotspot: Hotspot; x: number; y: number }[] = [];
     for (const hotspot of s.hotspots) {
@@ -170,7 +175,7 @@ export class HotspotsModule {
     for (const { hotspot, x, y } of visible) {
       // на узком экране (телефон) метка не должна уходить за край — прижимаем внутрь
       const halfW = hotspot.element.offsetWidth / 2 + 6;
-      const minX = Math.min(halfW, rect.width / 2);
+      const minX = Math.max(Math.min(halfW, rect.width / 2), railW);
       const maxX = Math.max(rect.width - halfW, rect.width / 2);
       const cx = Math.min(Math.max(x, minX), maxX);
       const cy = Math.max(y, 10);

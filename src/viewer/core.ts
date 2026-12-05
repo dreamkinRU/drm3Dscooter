@@ -12,7 +12,7 @@ import {
 } from '../model-prepare';
 import { computeSplitX } from './compare';
 import { createGround, updateGround } from './ground';
-import type { ViewMode } from './types';
+import type { EnvironmentPreset, ViewMode } from './types';
 import type { LightingSettings } from './types';
 import type { Viewer } from './index';
 
@@ -88,6 +88,9 @@ export class CoreModule {
 
     s.resizeObserver = new ResizeObserver(() => this.handleResize());
     s.resizeObserver.observe(container);
+    // мобильные браузеры меняют layout при появлении/скрытии URL-bar и при повороте экрана
+    window.addEventListener('orientationchange', () => this.handleResize());
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => this.handleResize());
     this.handleResize();
 
     const dom = v.renderer.domElement;
@@ -204,6 +207,22 @@ export class CoreModule {
     this.frameObject(root);
     if (this.v.state.ground) updateGround(this.v.state.ground, root);
     this.setViewMode(this.v.state.viewMode);
+    this.setEnvironment(this.v.state.environment);
+  }
+
+  /** Пресет фона-окружения: «Только модель» / «Грунт» (по умолчанию) / «Сетка» / «Студия» / «Ночь». */
+  setEnvironment(preset: EnvironmentPreset): void {
+    const s = this.v.state;
+    s.environment = preset;
+    const ground = s.ground;
+    if (ground) {
+      ground.visible = preset !== 'none';
+      const grid = ground.children[2] as THREE.GridHelper | undefined;
+      if (grid) grid.visible = preset === 'grid';
+    }
+    this.v.scene.background =
+      preset === 'studio' ? new THREE.Color(0x141a24) : preset === 'night' ? new THREE.Color(0x0a0f1a) : null;
+    this.requestRender();
   }
 
   /** Режим отображения модели: заливка / каркас / рентген. Базовые значения материалов сохраняются в userData. */
@@ -259,6 +278,7 @@ export class CoreModule {
     this.frameObject(root);
     if (this.v.state.ground) updateGround(this.v.state.ground, root);
     this.setViewMode(this.v.state.viewMode);
+    this.setEnvironment(this.v.state.environment);
   }
 
   /** Убирает текущую модель и освобождает GPU-ресурсы, не трогая окно рендера. */

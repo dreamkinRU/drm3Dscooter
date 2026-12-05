@@ -12,11 +12,14 @@ import { HotspotsModule } from './hotspots';
 import { MeasureModule } from './measure';
 import { ModelLoadModule } from './model-load';
 import { PartsModule } from './parts';
+
+export type { EnvironmentPreset, ViewMode } from './types';
 import {
   createViewerState,
   DEFAULT_LIGHTING,
   type LightingSettings,
   type MeshPickInfo,
+  type EnvironmentPreset,
   type PartExplodeOverride,
   type ViewMode,
   type ViewerOptions,
@@ -348,6 +351,23 @@ export class Viewer {
 
   isArActive(): boolean {
     return this.ar.isArActive();
+  }
+
+  setEnvironment(preset: EnvironmentPreset): void {
+    this.core.setEnvironment(preset);
+  }
+
+  /** Пересчитать layout/камеру (ориентация, visualViewport на мобильном). */
+  refreshLayout(): void {
+    this.core.handleResize();
+  }
+
+  arAdjustScale(factor: number): void {
+    this.ar.adjustScale(factor);
+  }
+
+  arScreenDragTo(clientX: number, clientY: number): void {
+    this.ar.screenDragTo(clientX, clientY);
   }
 
   dispose(): void {

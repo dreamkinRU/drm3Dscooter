@@ -30,6 +30,12 @@
           <button id="btn-measure" type="button" data-testid="btn-measure" data-icon="measure" title="Рулетка: 2 клика по модели (M)" aria-label="Рулетка: 2 клика по модели (M)"><span class="rail-label">Линейка</span></button>
           <button id="btn-compare" type="button" data-testid="btn-compare" data-icon="compare" title="Сравнить две модели рядом (V)" aria-label="Сравнить две модели рядом (V)"><span class="rail-label">Сравнение</span></button>
           <button id="btn-ar" type="button" data-testid="btn-ar" data-icon="ar" title="AR: модель в реальном масштабе через камеру телефона (WebXR)" aria-label="AR: модель в реальном масштабе через камеру телефона (WebXR)"><span class="rail-label">AR</span></button>
+          <button id="btn-rail-env" type="button" data-testid="rail-env" data-icon="env" title="Окружение: фон сцены и пол под моделью" aria-label="Окружение: фон сцены и пол под моделью"><span class="rail-label">Окружение</span></button>
+        </div>
+        <div id="ar-bar" hidden data-testid="ar-bar">
+          <button id="ar-scale-down" type="button" data-testid="ar-scale-down" title="Уменьшить модель">−</button>
+          <span class="ar-bar-hint">Тяни модель пальцем, чтобы переместить</span>
+          <button id="ar-scale-up" type="button" data-testid="ar-scale-up" title="Увеличить модель">+</button>
         </div>
         <div id="camera-corner">
           <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>
@@ -107,6 +113,19 @@
               <div id="clip-parts" data-testid="clip-parts"></div>
             </div>
           </details>
+          <details id="acc-env">
+            <summary data-testid="acc-env-summary"><span class="summary-icon" data-icon="env"></span>Окружение</summary>
+            <div id="env-block">
+              <div class="env-list" role="group" aria-label="Пресет окружения">
+                <button type="button" data-testid="env-none" data-env="none">Только модель</button>
+                <button type="button" data-testid="env-ground" data-env="ground" class="active">Грунт</button>
+                <button type="button" data-testid="env-grid" data-env="grid">Сетка</button>
+                <button type="button" data-testid="env-studio" data-env="studio">Студия</button>
+                <button type="button" data-testid="env-night" data-env="night">Ночь</button>
+              </div>
+              <p class="hint">Фон сцены и «пол» под моделью. В AR-режиме фон не используется.</p>
+            </div>
+          </details>
         </div>
         <div id="part-groups" data-testid="part-groups"></div>
         <div id="part-details-body"></div>
@@ -119,6 +138,7 @@
       <span id="footer-status" class="footer-status" data-testid="footer-status"></span>
       <span id="footer-stats" class="footer-status" data-testid="footer-stats"></span>
       <span class="footer-hints">E взрыв · L метки · C сечение · R камера · S снимок · V сравнить · M рулетка</span>
+      <button id="btn-hints-toggle" type="button" data-testid="btn-hints-toggle" title="Показывать подсказки (названия) у кнопок левой панели" aria-label="Показывать подсказки у кнопок левой панели">Подсказки</button>
       <button id="btn-help" type="button" data-testid="btn-help" data-icon="help" title="Как пользоваться (?)" aria-label="Как пользоваться (?)"></button>
       <button id="btn-catalog" type="button" data-testid="btn-catalog" data-icon="catalog" title="Каталог самокатов — сохранённые в браузере модели" aria-label="Каталог самокатов"><span class="btn-label">Каталог самокатов</span></button>
       <button id="upload-model" type="button" class="icon-btn" data-testid="upload-model" data-icon="upload" title="Загрузить свою модель (.glb / .fbx / .obj / .zip)" aria-label="Загрузить свою модель (.glb / .fbx / .obj / .zip)"></button>

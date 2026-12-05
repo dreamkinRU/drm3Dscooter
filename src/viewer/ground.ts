@@ -39,6 +39,12 @@ export function createGround(): THREE.Group {
   shadow.position.y = 0.002;
   group.add(shadow);
 
+  // сетка-перекрестие для пресета «Сетка» (видимость переключает environment)
+  const grid = new THREE.GridHelper(10, 20, 0x2a3442, 0x1a2230);
+  grid.position.y = 0.001;
+  grid.visible = false;
+  group.add(grid);
+
   group.visible = false;
   return group;
 }
@@ -53,6 +59,8 @@ export function updateGround(group: THREE.Group, root: THREE.Object3D): void {
   floor.scale.setScalar(span * 1.8 + 0.6);
   const shadow = group.children[1] as THREE.Mesh;
   shadow.scale.setScalar(span * 0.8 + 0.2);
+  const grid = group.children[2] as THREE.GridHelper | undefined;
+  if (grid) grid.scale.setScalar(span * 0.9 + 0.3);
   group.position.y = bbox.min.y + 0.001;
   group.visible = true;
 }

@@ -2248,3 +2248,86 @@ dialog::backdrop {
 .ctx-menu button:hover {
   background: var(--accent-soft);
 }
+
+/* секция «Окружение»: пресеты фона */
+.env-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px;
+  padding-bottom: 10px;
+}
+
+.env-list button {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raise);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.env-list button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.env-list button.active {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* AR-панель: размер модели и подсказка о перемещении */
+#ar-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  z-index: 6;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raise);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--glow);
+}
+
+#ar-bar[hidden] {
+  display: none;
+}
+
+#ar-bar button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#ar-bar button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ar-bar-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* переключатель подсказок в футере */
+#btn-hints-toggle.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
