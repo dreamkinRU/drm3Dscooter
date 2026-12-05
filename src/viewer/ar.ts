@@ -10,7 +10,12 @@ export class ArModule {
     const s = this.v.state;
     if (s.arSession?.isActive()) return true;
     // AR-модуль грузим лениво: WebXR-код не нужен большинству пользователей и не тянет initial bundle
-    const { ArSession } = await import('../ar-mode');
+    let ArSession: typeof import('../ar-mode').ArSession;
+    try {
+      ({ ArSession } = await import('../ar-mode'));
+    } catch {
+      return false; //チャンク — покажем «AR не поддерживается» вместо тихого падения
+    }
     const session = new ArSession(this.v.renderer, this.v.scene, this.v.camera, () => s.modelRoot, {
       // в AR не должно быть десктопного вида: прячем «пол», фон сцены и саму модель в исходной позе —
       // в AR показываем только размещённый клон; по выходу всё вернём

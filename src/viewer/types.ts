@@ -9,7 +9,7 @@ export type PartExplodeOverride = Partial<ExplodeSettings>;
 export type ViewMode = 'shaded' | 'wireframe' | 'xray';
 
 /** Пресеты фона-окружения 3D-сцены (кнопка «Окружение» в рельсе). */
-export type EnvironmentPreset = 'none' | 'ground' | 'grid' | 'studio' | 'night';
+export type EnvironmentPreset = 'none' | 'ground' | 'grid' | 'studio' | 'night' | 'street' | 'garage' | 'room';
 
 export interface RegisteredPart {
   meshes: THREE.Mesh[];

@@ -71,7 +71,6 @@ const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
 const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
 const topbarModelEl = document.querySelector<HTMLElement>('#topbar-model');
 const topbarVersionEl = document.querySelector<HTMLElement>('#topbar-version');
-const topbarModeEl = document.querySelector<HTMLElement>('#topbar-mode');
 const btnViewShadedEl = document.querySelector<HTMLButtonElement>('#btn-view-shaded');
 const btnViewWireframeEl = document.querySelector<HTMLButtonElement>('#btn-view-wireframe');
 const btnViewXrayEl = document.querySelector<HTMLButtonElement>('#btn-view-xray');
@@ -210,7 +209,6 @@ if (
   !loadingOverlayEl ||
   !topbarModelEl ||
   !topbarVersionEl ||
-  !topbarModeEl ||
   !btnViewShadedEl ||
   !btnViewWireframeEl ||
   !btnViewXrayEl
@@ -298,7 +296,6 @@ const clipLock = clipLockEl;
 const partDetails = partDetailsEl;
 const topbarModel = topbarModelEl;
 const topbarVersion = topbarVersionEl;
-const topbarMode = topbarModeEl;
 const btnViewShaded = btnViewShadedEl;
 const btnViewWireframe = btnViewWireframeEl;
 const btnViewXray = btnViewXrayEl;
@@ -1402,7 +1399,6 @@ window.addEventListener('keydown', (e) => {
 function showMappingPanel(): void {
   accParts.open = true;
   partDetails.classList.add('edit-mode');
-  topbarMode.textContent = 'Редактор деталей';
   mappingList.textContent = '';
   mappingFilter.value = '';
   const header = document.createElement('div');
@@ -1622,7 +1618,6 @@ function hideMappingPanel(): void {
   mappingBlock.hidden = true;
   btnEditParts.classList.remove('active');
   partDetails.classList.remove('edit-mode');
-  topbarMode.textContent = 'Просмотр';
   for (const entry of rowByMeshIndex.values()) entry.row.classList.remove('picked');
   rowByMeshIndex.clear();
   setMappingSelected(null);
