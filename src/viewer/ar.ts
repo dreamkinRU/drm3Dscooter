@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { ArSession } from '../ar-mode';
 import type { Viewer } from './index';
 
@@ -10,10 +11,16 @@ export class ArModule {
     const s = this.v.state;
     if (s.arSession?.isActive()) return true;
     const session = new ArSession(this.v.renderer, this.v.scene, this.v.camera, () => s.modelRoot, {
+      // в AR не должно быть десктопного фона: прячем «пол» и фон сцены, по выходу вернём пресет окружения
+      onStart: () => {
+        if (s.ground) s.ground.visible = false;
+        this.v.scene.background = null;
+      },
       onEnd: () => {
         s.arSession = null;
         this.v.container.classList.remove('ar-active');
         s.onArStateChange?.(false);
+        this.v.core.setEnvironment(s.environment);
         this.v.requestRender();
       },
     });
@@ -31,5 +38,30 @@ export class ArModule {
 
   isArActive(): boolean {
     return this.v.state.arSession?.isActive() ?? false;
+  }
+
+  /** Увеличить/уменьшить модель в AR (кнопки +/-). */
+  adjustScale(factor: number): void {
+    this.v.state.arSession?.adjustScale(factor);
+  }
+
+  private readonly raycaster = new THREE.Raycaster();
+
+  /** Перетаскивание модели в AR пальцем: пересечение луча с плоскостью размещённой модели. */
+  screenDragTo(clientX: number, clientY: number): void {
+    const session = this.v.state.arSession;
+    if (!session) return;
+    const y = session.getPlacedY();
+    if (y === null) return;
+    const rect = this.v.renderer.domElement.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -(((clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    this.raycaster.setFromCamera(ndc, this.v.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
+    const hit = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(plane, hit)) session.moveToWorld(hit);
   }
 }

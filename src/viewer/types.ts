@@ -8,6 +8,9 @@ export type PartExplodeOverride = Partial<ExplodeSettings>;
 
 export type ViewMode = 'shaded' | 'wireframe' | 'xray';
 
+/** Пресеты фона-окружения 3D-сцены (кнопка «Окружение» в рельсе). */
+export type EnvironmentPreset = 'none' | 'ground' | 'grid' | 'studio' | 'night';
+
 export interface RegisteredPart {
   meshes: THREE.Mesh[];
   center: THREE.Vector3;
@@ -98,6 +101,7 @@ export interface ViewerState {
   ground: THREE.Group | null;
   selectionBox: THREE.Box3Helper | null;
   viewMode: ViewMode;
+  environment: EnvironmentPreset;
   selectedPartId: string | null;
   needsRender: boolean;
   /** FPS рендер-лупа (обновляется ~2 раза в секунду) — для статус-бара. */
@@ -165,6 +169,7 @@ export function createViewerState(options: ViewerOptions): ViewerState {
     ground: null,
     selectionBox: null,
     viewMode: 'shaded',
+    environment: 'ground',
     selectedPartId: null,
     needsRender: true,
     fps: 0,

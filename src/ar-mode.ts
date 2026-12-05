@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Целевая высота модели в AR (м): типичный электросамокат ~1.1–1.2 м. */
-export const AR_TARGET_HEIGHT_M = 1.15;
+export const AR_TARGET_HEIGHT_M = 0.6;
 
 /** Минимальный интерфейс WebXR, чтобы checkArSupport был тестируемым без браузера. */
 export interface XrLike {
@@ -40,6 +40,7 @@ export function computeArPlacement(
 }
 
 export interface ArSessionOptions {
+  onStart?: () => void;
   onEnd?: () => void;
   targetHeight?: number;
 }
@@ -55,6 +56,9 @@ export class ArSession {
   private pendingTransientSource: XRTransientInputHitTestSource | null = null;
   private readonly reticle: THREE.Mesh;
   private placed: THREE.Group | null = null;
+  private inner: THREE.Group | null = null;
+  private baseScale = 1;
+  private scaleFactor = 1;
   private rafId = 0;
   private active = false;
   private lastHitPose: XRPose | null = null;
@@ -102,6 +106,7 @@ export class ArSession {
     await this.renderer.xr.setSession(session);
     this.session = session;
     this.active = true;
+    this.options.onStart?.();
     session.addEventListener('end', this.handleEnd);
     session.addEventListener('select', this.handleSelect);
     try {
@@ -204,11 +209,52 @@ export class ArSession {
       outer.add(inner);
       this.scene.add(outer);
       this.placed = outer;
+      this.inner = inner;
+      this.baseScale = scale;
+      this.scaleFactor = 1;
     }
     const p = pose.transform.position;
     const q = pose.transform.orientation;
-    this.placed.position.set(p.x, p.y, p.z);
+    // модель не должна появляться «под ногами»: если hit-точка ближе 1 м к камере,
+    // выносим её на 1.2 м вперёд по направлению взгляда (по XZ)
+    const camPos = new THREE.Vector3();
+    this.camera.getWorldPosition(camPos);
+    const target = new THREE.Vector3(p.x, p.y, p.z);
+    const dir = new THREE.Vector3(p.x - camPos.x, 0, p.z - camPos.z);
+    if (dir.length() < 1.0 && dir.length() > 1e-4) {
+      dir.normalize();
+      target.copy(camPos).addScaledVector(dir, 1.2);
+      target.y = p.y;
+    }
+    this.placed.position.set(target.x, target.y, target.z);
     this.placed.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
+  /** Увеличить/уменьшить размещённую модель (итоговый множитель 0.3..2.5 от базового масштаба). */
+  adjustScale(factor: number): void {
+    this.scaleFactor = Math.min(2.5, Math.max(0.3, this.scaleFactor * factor));
+    if (this.inner) this.inner.scale.setScalar(this.baseScale * this.scaleFactor);
+  }
+
+  /** Сдвинуть размещённую модель в мировой плоскости XZ. */
+  moveBy(dx: number, dz: number): void {
+    if (this.placed) {
+      this.placed.position.x += dx;
+      this.placed.position.z += dz;
+    }
+  }
+
+  /** Переместить модель в указанную точку плоскости XZ (для drag по экрану). */
+  moveToWorld(p: THREE.Vector3): void {
+    if (this.placed) {
+      this.placed.position.x = p.x;
+      this.placed.position.z = p.z;
+    }
+  }
+
+  /** Y размещённой модели (плоскость перетаскивания) либо null. */
+  getPlacedY(): number | null {
+    return this.placed ? this.placed.position.y : null;
   }
 
   private readonly handleEnd = (): void => {
@@ -226,6 +272,7 @@ export class ArSession {
     this.pendingTransientSource = null;
     void this.renderer.xr.setSession(null);
     this.renderer.xr.enabled = false;
+    this.inner = null;
     this.scene.remove(this.reticle);
     this.reticle.geometry.dispose();
     (this.reticle.material as THREE.Material).dispose();
