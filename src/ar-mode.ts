@@ -83,6 +83,8 @@ export class ArSession {
   private rafId = 0;
   private active = false;
   private lastHitPose: XRPose | null = null;
+  /** true, когда пользователь поставил модель тапом по hit — до этого фолбэк следует за камерой. */
+  private userPlaced = false;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -127,6 +129,7 @@ export class ArSession {
     await this.renderer.xr.setSession(session);
     this.session = session;
     this.active = true;
+    this.userPlaced = false;
     this.options.onStart?.();
     // модель должна быть видна сразу при входе в AR, не дожидаясь tap/hit-test
     this.placeFallback();
@@ -175,6 +178,9 @@ export class ArSession {
         }
       }
     }
+    // до первого тапа по hit держим модель на 1.5 м перед камерой: в start() поза камеры ещё
+    // десктопная (до 1-го XR-кадра), и модель могла оказаться не в поле зрения
+    if (this.placed && !this.userPlaced) this.placeFallback(false);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -234,12 +240,15 @@ export class ArSession {
     const camPos = new THREE.Vector3();
     this.camera.getWorldPosition(camPos);
     const target = computeArTargetPoint(p, camPos);
+    this.userPlaced = true;
     this.placeAt(target.x, target.y, target.z, q.x, q.y, q.z, q.w);
   }
 
-  private placeAt(px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number): void {
+  private placeAt(px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, notify = true): void {
     const model = this.getModel();
     if (!model) return;
+    // модель никогда не должна уйти под пол
+    const floorY = Math.max(py, 0);
     if (!this.placed) {
       const clone = model.clone(true);
       // исходная модель в AR скрыта (onStart) — клон делаем явно видимым
@@ -264,14 +273,14 @@ export class ArSession {
       this.baseScale = scale;
       this.scaleFactor = 1;
     }
-    this.placed.position.set(px, py, pz);
+    this.placed.position.set(px, floorY, pz);
     this.placed.quaternion.set(qx, qy, qz, qw);
     this.placed.visible = true;
-    this.options.onPlaced?.();
+    if (notify) this.options.onPlaced?.();
   }
 
   /** Фолбэк: нет hit-точки — ставим модель на 1.5 м перед камерой на уровне пола. */
-  private placeFallback(): void {
+  private placeFallback(notify = true): void {
     const camPos = new THREE.Vector3();
     this.camera.getWorldPosition(camPos);
     const forward = new THREE.Vector3();
@@ -279,7 +288,7 @@ export class ArSession {
     forward.y = 0;
     if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.normalize();
-    this.placeAt(camPos.x + forward.x * 1.5, 0, camPos.z + forward.z * 1.5, 0, 0, 0, 1);
+    this.placeAt(camPos.x + forward.x * 1.5, 0, camPos.z + forward.z * 1.5, 0, 0, 0, 1, notify);
   }
 
   /** Увеличить/уменьшить размещённую модель (итоговый множитель 0.3..2.5 от базового масштаба). */

@@ -120,4 +120,82 @@ describe('ArSession размещение модели (mock XR)', () => {
     expect(sawVisibleMesh).toBe(true);
     ar.stop();
   });
+
+  it('до тапа модель следует за камерой (валидная поза только после 1-го XR-кадра), после tap — фиксируется', async () => {
+    const { ArSession } = await import('../../src/ar-mode');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
+    camera.position.set(0, 1.6, 0);
+    camera.lookAt(0, 1.6, -1);
+    camera.updateMatrixWorld();
+    const model = new THREE.Group();
+    model.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), new THREE.MeshBasicMaterial()));
+    scene.add(model);
+
+    const listeners: Record<string, ((e?: unknown) => void)[]> = {};
+    let rafCb: ((t: number, f: unknown) => void) | null = null;
+    const session = {
+      addEventListener: (t: string, fn: (e?: unknown) => void) => {
+        (listeners[t] ??= []).push(fn);
+      },
+      removeEventListener: () => {},
+      requestAnimationFrame: (cb: (t: number, f: unknown) => void) => {
+        rafCb = cb;
+        return 1;
+      },
+      cancelAnimationFrame: () => {},
+      requestHitTestSource: async () => null,
+      end: async () => {},
+    } as unknown as XRSession;
+    const renderer = {
+      xr: {
+        enabled: false,
+        setReferenceSpaceType: () => {},
+        setSession: async () => {},
+        getReferenceSpace: () => ({}),
+      },
+      render: () => {},
+    } as unknown as THREE.WebGLRenderer;
+
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async () => true,
+        requestSession: async () => session,
+      },
+    });
+
+    const ar = new ArSession(renderer, scene, camera, () => model, {});
+    expect(await ar.start()).toBe(true);
+    const placed = scene.children.find((c) => c !== model && c.type === 'Group') as THREE.Group;
+    expect(placed).toBeTruthy();
+    // кадр с новой позой камеры: модель должна оказаться на ~1.5 м перед ней
+    camera.position.set(2, 1.6, 3);
+    camera.lookAt(2, 1.6, 1);
+    camera.updateMatrixWorld();
+    const frame = {} as XRFrame;
+    (rafCb as unknown as (t: number, f: unknown) => void)(0, frame);
+    const dxz = Math.hypot(placed.position.x - 2, placed.position.z - 3);
+    expect(dxz).toBeGreaterThan(1.0);
+    expect(dxz).toBeLessThan(2.0);
+    expect(placed.position.y).toBeGreaterThanOrEqual(0);
+    // тап по hit: модель фиксируется в hit-точке и больше не следует за камерой
+    const hitPose = {
+      transform: {
+        position: { x: 5, y: 0, z: -2 },
+        orientation: { x: 0, y: 0, z: 0, w: 1 },
+      },
+    } as unknown as XRPose;
+    (ar as unknown as { applyHit(p: XRPose): void }).applyHit(hitPose);
+    await listeners.select[0]({ inputSource: {} });
+    expect(placed.position.x).toBeCloseTo(5, 5);
+    expect(placed.position.z).toBeCloseTo(-2, 5);
+    camera.position.set(-4, 1.6, -4);
+    camera.lookAt(-4, 1.6, -6);
+    camera.updateMatrixWorld();
+    (rafCb as unknown as (t: number, f: unknown) => void)(1, frame);
+    expect(placed.position.x).toBeCloseTo(5, 5);
+    expect(placed.position.z).toBeCloseTo(-2, 5);
+    ar.stop();
+  });
 });
