@@ -1,6 +1,39 @@
 import * as THREE from 'three';
-import type { Hotspot } from './types';
+import type { Hotspot, RegisteredPart } from './types';
 import type { Viewer } from './index';
+
+/**
+ * Санити-проверка сохранённых anchor-override (localStorage): значение должно лежать внутри
+ * bbox модели, расширенного на 100% диагонали. Иначе — мусор из старой версии/другого масштаба
+ * модели, и метки «улетают» в сторону. Возвращает отфильтрованную карту и число отброшенных.
+ */
+export function sanitizeAnchorOverrides(
+  overrides: Record<string, [number, number, number]>,
+  parts: ReadonlyMap<string, RegisteredPart>,
+): { kept: Record<string, [number, number, number]>; dropped: number } {
+  const modelBox = new THREE.Box3();
+  for (const part of parts.values()) modelBox.union(part.bbox);
+  const kept: Record<string, [number, number, number]> = {};
+  let dropped = 0;
+  let expanded = modelBox;
+  if (!modelBox.isEmpty()) {
+    const size = modelBox.getSize(new THREE.Vector3());
+    const margin = Math.max(size.length(), 1);
+    expanded = modelBox.clone().expandByVector(new THREE.Vector3(margin, margin, margin));
+  }
+  for (const [partId, v] of Object.entries(overrides)) {
+    if (!Array.isArray(v) || v.length !== 3 || v.some((n) => !Number.isFinite(n))) {
+      dropped += 1;
+      continue;
+    }
+    if (!expanded.isEmpty() && !expanded.containsPoint(new THREE.Vector3(v[0], v[1], v[2]))) {
+      dropped += 1;
+      continue;
+    }
+    kept[partId] = [v[0], v[1], v[2]];
+  }
+  return { kept, dropped };
+}
 
 /**
  * HTML-хотспоты над деталями: создание меток, ручные anchor-override
@@ -68,10 +101,11 @@ export class HotspotsModule {
   /** Ручные привязки меток (partId -> anchor); применяются поверх авто-anchor. */
   setAnchorOverrides(overrides: Record<string, [number, number, number]>): void {
     const s = this.v.state;
+    // отбрасываем сохранённые anchors вне модели (мусор из старых версий) — иначе метки улетают в сторону
+    const { kept, dropped } = sanitizeAnchorOverrides(overrides, s.parts);
+    if (dropped > 0) console.info(`[hotspots] отброшено ${dropped} сохранённых привязок меток вне модели`);
     s.anchorOverrides.clear();
-    for (const [partId, v] of Object.entries(overrides)) {
-      if (!Array.isArray(v) || v.length !== 3) continue;
-      if (v.some((n) => !Number.isFinite(n))) continue;
+    for (const [partId, v] of Object.entries(kept)) {
       s.anchorOverrides.set(partId, new THREE.Vector3(v[0], v[1], v[2]));
     }
     this.refreshHotspotAnchors();
@@ -148,6 +182,8 @@ export class HotspotsModule {
   /** Проецирует anchor всех меток на экран и расставляет их с минимальным зазором по вертикали (~24px). */
   updateHotspots(): void {
     const s = this.v.state;
+    // свежие матрицы камеры даже если в этом кадре не было render — иначе проекция меток врёт
+    this.v.camera.updateMatrixWorld();
     // позиционируем относительно контейнера вьюера (канвас заполняет его целиком),
     // на узком экране рельса перекрывает левую часть — метки не загоняем под неё
     const rect = this.v.container.getBoundingClientRect();
@@ -178,7 +214,8 @@ export class HotspotsModule {
       const minX = Math.max(Math.min(halfW, rect.width / 2), railW);
       const maxX = Math.max(rect.width - halfW, rect.width / 2);
       const cx = Math.min(Math.max(x, minX), maxX);
-      const cy = Math.max(y, 10);
+      // обе границы по Y: метка не должна уходить за пределы контейнера
+      const cy = Math.min(Math.max(y, 10), Math.max(rect.height - 10, 10));
       hotspot.element.style.transform = `translate(-50%, -50%) translate(${cx}px, ${cy}px)`;
     }
   }
