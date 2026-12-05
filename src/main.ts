@@ -27,6 +27,7 @@ import {
   type ExplodeSettings,
 } from './exploded-view';
 import { icon, icons, injectIcons } from './ui/icons';
+import { startFooterStatus } from './ui/footer';
 import { setupEnvironment as setupEnvironmentRail, setupHintsToggle as setupHintsToggleRail, setupMobileSections as setupMobileSectionsRail, setupRailSections as setupRailSectionsRail } from './ui/rail';
 import { showToast } from './ui/toast';
 import type { MeshPickInfo } from './viewer/types';
@@ -646,18 +647,15 @@ renderDetails(null);
 void loadModel();
 
 /** Тонкая статус-полоска в подвале: модель, детали, выделение, FPS/meshes. */
-function updateFooterStatus(): void {
-  const meshes = viewer.getMeshList().length;
-  const parts = viewer.getRegisteredPartIds().length;
-  const selId = viewer.getSelectedPartId();
-  const sel = selId ? demoCatalog[selId]?.name ?? selId : null;
-  const mode = partDetails.classList.contains('edit-mode') ? 'Редактор деталей · ' : '';
-  footerStatus.textContent = `${mode}${modelKey()} · деталей: ${parts}${sel ? ` · выделено: ${sel}` : ''}`;
-  footerStats.textContent = `${viewer.getFps()} FPS · ${meshes} meshes`;
-  topbarModel.textContent = modelKey();
-}
-setInterval(updateFooterStatus, 500);
-updateFooterStatus();
+startFooterStatus({
+  viewer,
+  statusEl: footerStatus,
+  statsEl: footerStats,
+  topbarModelEl: topbarModel,
+  partDetailsEl: partDetails,
+  modelKey,
+  catalog: demoCatalog,
+});
 
 function setupExplode(): void {
   explodeRange.addEventListener('input', () => {
