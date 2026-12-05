@@ -626,7 +626,7 @@ setupHintsToggle();
 setupMobileSections();
 viewer.setMeshPickHandler(handleMeshPick);
 initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
-initBottomSheet(partDetails, sheetToggle, sheetHandle);
+const bottomSheet = initBottomSheet(partDetails, sheetToggle, sheetHandle);
 renderDetails(null);
 void loadModel();
 
@@ -1005,6 +1005,8 @@ function setupRailSections(): void {
   for (const [acc, btn] of sections) {
     btn.addEventListener('click', () => {
       acc.open = !acc.open;
+      // на мобильном выбор секции в рельсе поднимает bottom sheet, иначе настройка не видна
+      if (acc.open && window.matchMedia('(max-width: 900px)').matches) bottomSheet.open();
     });
     acc.addEventListener('toggle', () => {
       btn.classList.toggle('active', acc.open);

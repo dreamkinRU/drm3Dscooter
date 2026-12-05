@@ -11,15 +11,18 @@ export class ArModule {
     const s = this.v.state;
     if (s.arSession?.isActive()) return true;
     const session = new ArSession(this.v.renderer, this.v.scene, this.v.camera, () => s.modelRoot, {
-      // в AR не должно быть десктопного фона: прячем «пол» и фон сцены, по выходу вернём пресет окружения
+      // в AR не должно быть десктопного вида: прячем «пол», фон сцены и саму модель в исходной позе —
+      // в AR показываем только размещённый клон; по выходу всё вернём
       onStart: () => {
         if (s.ground) s.ground.visible = false;
         this.v.scene.background = null;
+        if (s.modelRoot) s.modelRoot.visible = false;
       },
       onEnd: () => {
         s.arSession = null;
         this.v.container.classList.remove('ar-active');
         s.onArStateChange?.(false);
+        if (s.modelRoot) s.modelRoot.visible = true;
         this.v.core.setEnvironment(s.environment);
         this.v.requestRender();
       },

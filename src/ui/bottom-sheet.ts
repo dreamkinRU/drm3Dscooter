@@ -6,7 +6,13 @@ const SNAP_ORDER: SheetSnap[] = ['collapsed', 'half', 'full'];
 const DRAG_THRESHOLD_PX = 40;
 const MOBILE_QUERY = '(max-width: 900px)';
 
-export function initBottomSheet(panel: HTMLElement, toggle: HTMLButtonElement, handle: HTMLElement): void {
+export interface BottomSheetHandle {
+  /** Раскрыть шит полностью (например, при выборе секции в рельсе на мобильном). */
+  open(): void;
+  isEnabled(): boolean;
+}
+
+export function initBottomSheet(panel: HTMLElement, toggle: HTMLButtonElement, handle: HTMLElement): BottomSheetHandle {
   const mq = window.matchMedia(MOBILE_QUERY);
   let enabled = false;
   let snap: SheetSnap = 'half';
@@ -84,4 +90,10 @@ export function initBottomSheet(panel: HTMLElement, toggle: HTMLButtonElement, h
   };
   mq.addEventListener('change', onMediaChange);
   onMediaChange();
+  return {
+    open: () => {
+      if (enabled) setSnap('full');
+    },
+    isEnabled: () => enabled,
+  };
 }
