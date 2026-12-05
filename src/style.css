@@ -2331,3 +2331,14 @@ dialog::backdrop {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+
+.topbar-version {
+  font-family: ui-monospace, Cascadia Code, Menlo, monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  background: var(--bg-raise);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}

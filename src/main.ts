@@ -70,6 +70,7 @@ const appVersionEl = document.querySelector<HTMLElement>('#app-version');
 const footerStatusEl = document.querySelector<HTMLElement>('#footer-status');
 const footerStatsEl = document.querySelector<HTMLElement>('#footer-stats');
 const topbarModelEl = document.querySelector<HTMLElement>('#topbar-model');
+const topbarVersionEl = document.querySelector<HTMLElement>('#topbar-version');
 const topbarModeEl = document.querySelector<HTMLElement>('#topbar-mode');
 const btnViewShadedEl = document.querySelector<HTMLButtonElement>('#btn-view-shaded');
 const btnViewWireframeEl = document.querySelector<HTMLButtonElement>('#btn-view-wireframe');
@@ -208,6 +209,7 @@ if (
   !sheetHandleEl ||
   !loadingOverlayEl ||
   !topbarModelEl ||
+  !topbarVersionEl ||
   !topbarModeEl ||
   !btnViewShadedEl ||
   !btnViewWireframeEl ||
@@ -295,6 +297,7 @@ const clipParts = clipPartsEl;
 const clipLock = clipLockEl;
 const partDetails = partDetailsEl;
 const topbarModel = topbarModelEl;
+const topbarVersion = topbarVersionEl;
 const topbarMode = topbarModeEl;
 const btnViewShaded = btnViewShadedEl;
 const btnViewWireframe = btnViewWireframeEl;
@@ -313,6 +316,7 @@ const footerStatus = footerStatusEl as HTMLElement;
 const footerStats = footerStatsEl as HTMLElement;
 
 appVersionEl.textContent = `v${__APP_VERSION__}`;
+topbarVersion.textContent = `v${__APP_VERSION__}`;
 
 // Глобальные ловушки: любой необработанный error/unhandledrejection показываем в статусе загрузки,
 // чтобы "пустой экран без ошибки" больше не возникал
