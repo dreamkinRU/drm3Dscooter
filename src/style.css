@@ -2002,17 +2002,6 @@ dialog::backdrop {
     display: none;
   }
 
-  /* AR-панель на мобильном — поверх bottom sheet и футера, иначе замок/кнопки не видны */
-  #ar-bar {
-    bottom: calc(var(--footer-h) + 52px);
-    z-index: 20;
-    max-width: calc(100vw - 16px);
-  }
-
-  #ar-rings {
-    z-index: 7;
-  }
-
   #app-footer {
     position: sticky;
     bottom: 0;
@@ -2433,4 +2422,23 @@ dialog::backdrop {
   padding: 2px 7px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+/* --- мобильный AR: панель и кольца обязаны быть поверх bottom sheet и футера ---
+   (блок в конце файла, чтобы перекрыть базовые #ar-bar/#ar-rings выше по каскаду) */
+@media (max-width: 900px) {
+  #ar-bar {
+    bottom: calc(var(--footer-h) + 52px);
+    z-index: 30;
+    max-width: calc(100vw - 16px);
+  }
+
+  #ar-rings {
+    z-index: 25;
+  }
+
+  .ar-ring {
+    width: min(72vw, 300px);
+    height: min(72vw, 300px);
+  }
 }
