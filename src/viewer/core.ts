@@ -361,6 +361,9 @@ export class CoreModule {
   handleResize(): void {
     const { v } = this;
     const s = v.state;
+    // В AR (WebXR) размер канваса и матрицы камеры принадлежат XR-фреймворку:
+    // ручной setSize/aspect здесь ломал AR-картинку и проекции (кольца/clamp) — пропускаем
+    if (s.arSession?.isActive()) return;
     const width = v.container.clientWidth || 1;
     const height = v.container.clientHeight || 1;
     const leftW = s.compareMode ? width * s.compareSplit : width;
