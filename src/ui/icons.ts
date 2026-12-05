@@ -14,6 +14,7 @@ export type IconName =
   | 'download'
   | 'close'
   | 'lock'
+  | 'unlock'
   | 'edit'
   | 'split'
   | 'phone';
@@ -34,6 +35,7 @@ const ICON_PATHS: Record<IconName, string> = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.75-1.35"/>',
   edit: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/><path d="m15 5 4 4"/>',
   split: '<path d="M12 3v4"/><path d="M12 7l-5 5"/><path d="M12 7l5 5"/><rect x="3" y="12" width="6" height="8" rx="1.5"/><rect x="15" y="12" width="6" height="8" rx="1.5"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',

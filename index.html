@@ -33,9 +33,18 @@
           <button id="btn-rail-env" type="button" data-testid="rail-env" data-icon="env" title="Окружение: фон сцены и пол под моделью" aria-label="Окружение: фон сцены и пол под моделью"><span class="rail-label">Окружение</span></button>
         </div>
         <div id="ar-bar" hidden data-testid="ar-bar">
+          <button id="ar-lock" type="button" data-testid="ar-lock" data-icon="unlock" title="Замок: блокировать перемещение, вращение и размер модели" aria-label="Замок редактирования модели в AR"></button>
           <button id="ar-scale-down" type="button" data-testid="ar-scale-down" title="Уменьшить модель">−</button>
           <span class="ar-bar-hint">Тяни модель пальцем, чтобы переместить</span>
           <button id="ar-scale-up" type="button" data-testid="ar-scale-up" title="Увеличить модель">+</button>
+        </div>
+        <div id="ar-rings" hidden data-testid="ar-rings">
+          <div class="ar-ring ar-ring-y" data-testid="ar-ring-y" data-axis="y" role="slider" aria-label="Вращение вокруг вертикальной оси" title="Вращение вокруг вертикальной оси (360°)">
+            <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle class="ar-ring-handle" cx="50" cy="4" r="5"/></svg>
+          </div>
+          <div class="ar-ring ar-ring-x" data-testid="ar-ring-x" data-axis="x" role="slider" aria-label="Вращение вокруг горизонтальной оси" title="Вращение вокруг горизонтальной оси (360°)">
+            <svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="50" rx="46" ry="20"/><circle class="ar-ring-handle" cx="96" cy="50" r="5"/></svg>
+          </div>
         </div>
         <div id="camera-corner">
           <button id="btn-reset-camera" type="button" data-testid="btn-reset-camera" data-icon="reset" title="Сбросить камеру (R)" aria-label="Сбросить камеру (R)"></button>

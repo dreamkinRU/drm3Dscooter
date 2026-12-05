@@ -26,7 +26,7 @@ import {
   type ExplodeMode,
   type ExplodeSettings,
 } from './exploded-view';
-import { icon, icons, injectIcons } from './ui/icons';
+import { icon, icons, iconSvg, injectIcons } from './ui/icons';
 import { startFooterStatus } from './ui/footer';
 import { setupEnvironment as setupEnvironmentRail, setupHintsToggle as setupHintsToggleRail, setupMobileSections as setupMobileSectionsRail, setupRailSections as setupRailSectionsRail } from './ui/rail';
 import { showToast } from './ui/toast';
@@ -113,6 +113,8 @@ const btnRailEnvEl = document.querySelector<HTMLButtonElement>('#btn-rail-env');
 const arBarEl = document.querySelector<HTMLElement>('#ar-bar');
 const arScaleDownEl = document.querySelector<HTMLButtonElement>('#ar-scale-down');
 const arScaleUpEl = document.querySelector<HTMLButtonElement>('#ar-scale-up');
+const arLockEl = document.querySelector<HTMLButtonElement>('#ar-lock');
+const arRingsEl = document.querySelector<HTMLElement>('#ar-rings');
 const btnHintsToggleEl = document.querySelector<HTMLButtonElement>('#btn-hints-toggle');
 const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open');
 const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
@@ -196,6 +198,8 @@ if (
   !arBarEl ||
   !arScaleDownEl ||
   !arScaleUpEl ||
+  !arLockEl ||
+  !arRingsEl ||
   !btnHintsToggleEl ||
   !mappingOpenEl ||
   !explodePartsEl ||
@@ -289,6 +293,8 @@ const btnRailEnv = btnRailEnvEl;
 const arBar = arBarEl;
 const arScaleDown = arScaleDownEl;
 const arScaleUp = arScaleUpEl;
+const arLock = arLockEl;
+const arRings = arRingsEl;
 const btnHintsToggle = btnHintsToggleEl;
 const mappingOpen = mappingOpenEl;
 const explodeParts = explodePartsEl;
@@ -549,6 +555,8 @@ const viewer = new Viewer(container, {
   onArStateChange: (active) => {
     btnAr.classList.toggle('active', active);
     arBar.hidden = !active;
+    arRings.hidden = !active || viewer.arIsLocked();
+    if (active) requestAnimationFrame(updateArRings);
   },
   onArPlaced: () => setUploadStatus('AR: модель установлена — тап по полу перемещает, −/+ меняют размер', 'ok'),
   onPartSelect: (partId) => {
@@ -829,17 +837,93 @@ function setupAr(): void {
   // размер модели в AR кнопками +/-
   arScaleDown.addEventListener('click', () => viewer.arAdjustScale(0.8));
   arScaleUp.addEventListener('click', () => viewer.arAdjustScale(1.25));
-  // перемещение модели пальцем: drag по экрану в AR-режиме
-  let arDragging = false;
-  container?.addEventListener('pointerdown', () => {
-    if (viewer.isArActive()) arDragging = true;
+  // замок редактирования: блокирует drag/twist/кольца/размер (тап-размещение всегда работает)
+  const syncArLockUi = (): void => {
+    const locked = viewer.arIsLocked();
+    arLock.classList.toggle('active', locked);
+    arLock.dataset.icon = locked ? 'lock' : 'unlock';
+    arLock.innerHTML = iconSvg(locked ? 'lock' : 'unlock');
+    arLock.title = locked
+      ? 'Замок включён: перемещение, вращение и размер заблокированы. Нажми, чтобы разблокировать'
+      : 'Замок выключен: двигай пальцем, крути кольцами или two-finger twist, меняй размер. Нажми, чтобы заблокировать';
+    arLock.setAttribute('aria-pressed', String(locked));
+    if (viewer.isArActive()) arRings.hidden = locked;
+  };
+  arLock.addEventListener('click', () => {
+    viewer.arSetLocked(!viewer.arIsLocked());
+    syncArLockUi();
+  });
+  syncArLockUi();
+  // два кольца вращения (вертикальная ось Y / горизонтальная ось X): drag по кольцу = поворот на 360°
+  for (const ring of Array.from(arRings.querySelectorAll<HTMLElement>('.ar-ring'))) {
+    let lastAngle = 0;
+    ring.addEventListener('pointerdown', (event) => {
+      if (!viewer.isArActive() || viewer.arIsLocked()) return;
+      event.stopPropagation();
+      ring.setPointerCapture(event.pointerId);
+      const r = ring.getBoundingClientRect();
+      lastAngle = Math.atan2(event.clientY - (r.top + r.height / 2), event.clientX - (r.left + r.width / 2));
+    });
+    ring.addEventListener('pointermove', (event) => {
+      if (!ring.hasPointerCapture(event.pointerId)) return;
+      const r = ring.getBoundingClientRect();
+      const angle = Math.atan2(event.clientY - (r.top + r.height / 2), event.clientX - (r.left + r.width / 2));
+      let delta = angle - lastAngle;
+      if (delta > Math.PI) delta -= 2 * Math.PI;
+      if (delta < -Math.PI) delta += 2 * Math.PI;
+      lastAngle = angle;
+      if (ring.dataset.axis === 'x') viewer.arRotateX(delta);
+      else viewer.arRotateY(delta);
+    });
+  }
+  // жесты на канвасе: 1 палец = перемещение модели (drag), 2 пальца = twist (поворот вокруг Y)
+  const arPointers = new Map<number, { x: number; y: number }>();
+  let lastTwistAngle: number | null = null;
+  container?.addEventListener('pointerdown', (event) => {
+    if (!viewer.isArActive()) return;
+    arPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   });
   window.addEventListener('pointermove', (event) => {
-    if (arDragging && viewer.isArActive()) viewer.arScreenDragTo(event.clientX, event.clientY);
+    if (!viewer.isArActive() || !arPointers.has(event.pointerId)) return;
+    arPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (arPointers.size === 2) {
+      const [p1, p2] = [...arPointers.values()];
+      const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      if (lastTwistAngle !== null && !viewer.arIsLocked()) {
+        let delta = angle - lastTwistAngle;
+        if (delta > Math.PI) delta -= 2 * Math.PI;
+        if (delta < -Math.PI) delta += 2 * Math.PI;
+        viewer.arRotateY(delta);
+      }
+      lastTwistAngle = angle;
+    } else {
+      lastTwistAngle = null;
+      if (arPointers.size === 1) viewer.arScreenDragTo(event.clientX, event.clientY);
+    }
   });
-  window.addEventListener('pointerup', () => {
-    arDragging = false;
-  });
+  const endArPointer = (event: PointerEvent): void => {
+    arPointers.delete(event.pointerId);
+    lastTwistAngle = null;
+  };
+  window.addEventListener('pointerup', endArPointer);
+  window.addEventListener('pointercancel', endArPointer);
+}
+
+/** Каждый кадр позиционирует AR-кольца по центру модели на экране. */
+function updateArRings(): void {
+  if (!viewer.isArActive()) return;
+  requestAnimationFrame(updateArRings);
+  if (viewer.arIsLocked()) {
+    arRings.hidden = true;
+    return;
+  }
+  const c = viewer.arPlacedScreenCenter();
+  if (!c) {
+    arRings.hidden = true;
+    return;
+  }
+  arRings.hidden = false;
+  arRings.style.transform = `translate(${c.x}px, ${c.y}px)`;
 }
 
 function setupCompare(): void {
