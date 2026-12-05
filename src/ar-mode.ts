@@ -85,6 +85,8 @@ export class ArSession {
   private lastHitPose: XRPose | null = null;
   /** true, когда пользователь поставил модель тапом по hit — до этого фолбэк следует за камерой. */
   private userPlaced = false;
+  /** Замок: блокирует перемещение/вращение/масштаб модели (тап-размещение разрешён всегда). */
+  private locked = false;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -181,7 +183,65 @@ export class ArSession {
     // до первого тапа по hit держим модель на 1.5 м перед камерой: в start() поза камеры ещё
     // десктопная (до 1-го XR-кадра), и модель могла оказаться не в поле зрения
     if (this.placed && !this.userPlaced) this.placeFallback(false);
+    // модель не должна улетать за пределы экрана из-за неверного позиционирования
+    this.clampPlacedToScreen();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  setLocked(v: boolean): void {
+    this.locked = v;
+  }
+
+  isLocked(): boolean {
+    return this.locked;
+  }
+
+  /** Поворот модели вокруг мировой вертикальной оси Y (кольцо «вертикаль» / two-finger twist). */
+  rotateY(delta: number): void {
+    if (this.locked || !this.placed) return;
+    this.placed.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), delta);
+  }
+
+  /** Поворот модели вокруг мировой горизонтальной оси X (кольцо «горизонталь»). */
+  rotateX(delta: number): void {
+    if (this.locked || !this.placed) return;
+    this.placed.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), delta);
+  }
+
+  /** Центр размещённой модели в CSS-пикселях канваса (для позиционирования колец поверх модели). */
+  getPlacedScreenCenter(): { x: number; y: number } | null {
+    if (!this.placed) return null;
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || 0;
+    const h = canvas.clientHeight || 0;
+    if (!w || !h) return null;
+    this.camera.updateMatrixWorld();
+    const center = new THREE.Box3().setFromObject(this.placed).getCenter(new THREE.Vector3());
+    const ndc = center.clone().project(this.camera);
+    if (ndc.z < -1 || ndc.z > 1) return null;
+    return { x: ((ndc.x + 1) / 2) * w, y: ((1 - ndc.y) / 2) * h };
+  }
+
+  /** Держит центр модели в пределах экрана (NDC с запасом margin): тянет назад на плоскость пола. */
+  private clampPlacedToScreen(margin = 0.85): void {
+    if (!this.placed) return;
+    const canvas = this.renderer.domElement;
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    this.camera.updateMatrixWorld();
+    const center = new THREE.Box3().setFromObject(this.placed).getCenter(new THREE.Vector3());
+    const ndc = center.clone().project(this.camera);
+    if (ndc.z < -1 || ndc.z > 1) return; // за камерой — не дёргаем
+    const nx = Math.min(Math.max(ndc.x, -margin), margin);
+    const ny = Math.min(Math.max(ndc.y, -margin), margin);
+    if (nx === ndc.x && ny === ndc.y) return;
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.placed.position.y);
+    const hit = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(plane, hit)) {
+      this.placed.position.x = hit.x;
+      this.placed.position.z = hit.z;
+    }
   }
 
   private applyHit(pose: XRPose | null): void {
@@ -293,24 +353,23 @@ export class ArSession {
 
   /** Увеличить/уменьшить размещённую модель (итоговый множитель 0.3..2.5 от базового масштаба). */
   adjustScale(factor: number): void {
+    if (this.locked) return;
     this.scaleFactor = Math.min(2.5, Math.max(0.3, this.scaleFactor * factor));
     if (this.inner) this.inner.scale.setScalar(this.baseScale * this.scaleFactor);
   }
 
   /** Сдвинуть размещённую модель в мировой плоскости XZ. */
   moveBy(dx: number, dz: number): void {
-    if (this.placed) {
-      this.placed.position.x += dx;
-      this.placed.position.z += dz;
-    }
+    if (this.locked || !this.placed) return;
+    this.placed.position.x += dx;
+    this.placed.position.z += dz;
   }
 
   /** Переместить модель в указанную точку плоскости XZ (для drag по экрану). */
   moveToWorld(p: THREE.Vector3): void {
-    if (this.placed) {
-      this.placed.position.x = p.x;
-      this.placed.position.z = p.z;
-    }
+    if (this.locked || !this.placed) return;
+    this.placed.position.x = p.x;
+    this.placed.position.z = p.z;
   }
 
   /** Y размещённой модели (плоскость перетаскивания) либо null. */

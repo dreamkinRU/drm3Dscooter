@@ -55,6 +55,30 @@ export class ArModule {
     this.v.state.arSession?.adjustScale(factor);
   }
 
+  /** Замок редактирования в AR: блокирует перемещение/вращение/масштаб. */
+  setLocked(v: boolean): void {
+    this.v.state.arSession?.setLocked(v);
+  }
+
+  isLocked(): boolean {
+    return this.v.state.arSession?.isLocked() ?? false;
+  }
+
+  /** Поворот модели в AR вокруг вертикальной оси (кольцо/twist). */
+  rotateY(delta: number): void {
+    this.v.state.arSession?.rotateY(delta);
+  }
+
+  /** Поворот модели в AR вокруг горизонтальной оси (кольцо). */
+  rotateX(delta: number): void {
+    this.v.state.arSession?.rotateX(delta);
+  }
+
+  /** Центр модели в CSS-пикселях канваса для позиционирования AR-колец. */
+  placedScreenCenter(): { x: number; y: number } | null {
+    return this.v.state.arSession?.getPlacedScreenCenter() ?? null;
+  }
+
   private readonly raycaster = new THREE.Raycaster();
 
   /** Перетаскивание модели в AR пальцем: пересечение луча с плоскостью размещённой модели. */

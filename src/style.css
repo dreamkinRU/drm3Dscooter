@@ -2310,6 +2310,78 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
+#ar-bar button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
+#ar-bar button svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
+}
+
+/* два больших кольца вращения поверх модели в AR (видны при снятом замке) */
+#ar-rings {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+#ar-rings[hidden] {
+  display: none;
+}
+
+.ar-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(64vw, 280px);
+  height: min(64vw, 280px);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.ar-ring:active {
+  cursor: grabbing;
+}
+
+.ar-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ar-ring circle,
+.ar-ring ellipse {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  opacity: 0.85;
+  vector-effect: non-scaling-stroke;
+}
+
+.ar-ring-x ellipse {
+  stroke: var(--accent-2);
+}
+
+.ar-ring .ar-ring-handle {
+  fill: var(--accent);
+  stroke: none;
+  opacity: 1;
+}
+
+.ar-ring-x .ar-ring-handle {
+  fill: var(--accent-2);
+}
+
 /* переключатель подсказок в футере */
 #btn-hints-toggle.active {
   color: var(--text);

@@ -89,6 +89,7 @@ describe('ArSession размещение модели (mock XR)', () => {
       end: async () => {},
     } as unknown as XRSession;
     const renderer = {
+      domElement: { clientWidth: 390, clientHeight: 700 } as HTMLCanvasElement,
       xr: {
         enabled: false,
         setReferenceSpaceType: () => {},
@@ -148,6 +149,7 @@ describe('ArSession размещение модели (mock XR)', () => {
       end: async () => {},
     } as unknown as XRSession;
     const renderer = {
+      domElement: { clientWidth: 390, clientHeight: 700 } as HTMLCanvasElement,
       xr: {
         enabled: false,
         setReferenceSpaceType: () => {},
@@ -175,9 +177,11 @@ describe('ArSession размещение модели (mock XR)', () => {
     camera.updateMatrixWorld();
     const frame = {} as XRFrame;
     (rafCb as unknown as (t: number, f: unknown) => void)(0, frame);
-    const dxz = Math.hypot(placed.position.x - 2, placed.position.z - 3);
-    expect(dxz).toBeGreaterThan(1.0);
-    expect(dxz).toBeLessThan(2.0);
+    // модель следует за камерой и остаётся в пределах экрана (clamp по NDC)
+    camera.updateMatrixWorld();
+    const c0 = new THREE.Box3().setFromObject(placed).getCenter(new THREE.Vector3()).project(camera);
+    expect(Math.abs(c0.x)).toBeLessThanOrEqual(0.85 + 1e-6);
+    expect(Math.abs(c0.y)).toBeLessThanOrEqual(0.85 + 1e-6);
     expect(placed.position.y).toBeGreaterThanOrEqual(0);
     // тап по hit: модель фиксируется в hit-точке и больше не следует за камерой
     const hitPose = {
@@ -196,6 +200,98 @@ describe('ArSession размещение модели (mock XR)', () => {
     (rafCb as unknown as (t: number, f: unknown) => void)(1, frame);
     expect(placed.position.x).toBeCloseTo(5, 5);
     expect(placed.position.z).toBeCloseTo(-2, 5);
+    ar.stop();
+  });
+
+  async function makeAr() {
+    const { ArSession } = await import('../../src/ar-mode');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
+    camera.position.set(0, 1.6, 0);
+    camera.lookAt(0, 1.6, -1);
+    camera.updateMatrixWorld();
+    const model = new THREE.Group();
+    model.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), new THREE.MeshBasicMaterial()));
+    scene.add(model);
+    let rafCb: ((t: number, f: unknown) => void) | null = null;
+    const session = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      requestAnimationFrame: (cb: (t: number, f: unknown) => void) => {
+        rafCb = cb;
+        return 1;
+      },
+      cancelAnimationFrame: () => {},
+      requestHitTestSource: async () => null,
+      end: async () => {},
+    } as unknown as XRSession;
+    const canvas = { clientWidth: 390, clientHeight: 700 } as HTMLCanvasElement;
+    const renderer = {
+      domElement: canvas,
+      xr: {
+        enabled: false,
+        setReferenceSpaceType: () => {},
+        setSession: async () => {},
+        getReferenceSpace: () => ({}),
+      },
+      render: () => {},
+    } as unknown as THREE.WebGLRenderer;
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: { isSessionSupported: async () => true, requestSession: async () => session },
+    });
+    const ar = new ArSession(renderer, scene, camera, () => model, {});
+    await ar.start();
+    const placed = scene.children.find((c) => c !== model && c.type === 'Group') as THREE.Group;
+    const fire = (t: number): void => (rafCb as unknown as (tt: number, f: unknown) => void)(t, {} as XRFrame);
+    return { ar, scene, camera, model, placed, fire };
+  }
+
+  it('замок блокирует вращение/перемещение/масштаб, разблокировка снова разрешает', async () => {
+    const { ar, placed } = await makeAr();
+    const q0 = placed.quaternion.clone();
+    ar.setLocked(true);
+    expect(ar.isLocked()).toBe(true);
+    ar.rotateY(Math.PI / 2);
+    ar.rotateX(0.5);
+    ar.moveBy(1, 1);
+    ar.adjustScale(2);
+    expect(placed.quaternion.angleTo(q0)).toBeLessThan(1e-6);
+    const p0 = placed.position.clone();
+    ar.setLocked(false);
+    ar.rotateY(Math.PI / 2);
+    expect(placed.quaternion.angleTo(q0)).toBeGreaterThan(1.5);
+    ar.moveBy(1, 1);
+    expect(placed.position.x).toBeCloseTo(p0.x + 1, 5);
+    ar.stop();
+  });
+
+  it('модель не улетает за пределы экрана (clamp в onFrame)', async () => {
+    const { ar, camera, placed, fire } = await makeAr();
+    // уводим модель далеко вправо от направления взгляда
+    placed.position.set(8, 0, 0);
+    camera.position.set(0, 1.6, 0);
+    camera.lookAt(0, 1.6, -1);
+    camera.updateMatrixWorld();
+    fire(0);
+    camera.updateMatrixWorld();
+    const center = new THREE.Box3().setFromObject(placed).getCenter(new THREE.Vector3());
+    const ndc = center.project(camera);
+    expect(ndc.x).toBeLessThanOrEqual(0.85 + 1e-6);
+    expect(ndc.x).toBeGreaterThanOrEqual(-0.85 - 1e-6);
+    ar.stop();
+  });
+
+  it('getPlacedScreenCenter проецирует центр модели в пиксели канваса', async () => {
+    const { ar, camera, placed } = await makeAr();
+    placed.position.set(0, 0, -1.5);
+    camera.position.set(0, 1.6, 0);
+    camera.lookAt(0, 1.6, -1);
+    camera.updateMatrixWorld();
+    const c = ar.getPlacedScreenCenter();
+    expect(c).not.toBeNull();
+    expect(c!.x).toBeGreaterThan(0);
+    expect(c!.x).toBeLessThan(390);
     ar.stop();
   });
 });

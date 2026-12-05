@@ -370,6 +370,26 @@ export class Viewer {
     this.ar.screenDragTo(clientX, clientY);
   }
 
+  arSetLocked(v: boolean): void {
+    this.ar.setLocked(v);
+  }
+
+  arIsLocked(): boolean {
+    return this.ar.isLocked();
+  }
+
+  arRotateY(delta: number): void {
+    this.ar.rotateY(delta);
+  }
+
+  arRotateX(delta: number): void {
+    this.ar.rotateX(delta);
+  }
+
+  arPlacedScreenCenter(): { x: number; y: number } | null {
+    return this.ar.placedScreenCenter();
+  }
+
   dispose(): void {
     const s = this.state;
     s.disposed = true;
