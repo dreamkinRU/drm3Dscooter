@@ -46,14 +46,14 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: e2e shard ${{ matrix.shard }}/4 (headless chromium, SwiftShader)
+    name: e2e shard ${{ matrix.shard }}/3 (headless chromium, SwiftShader)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: build-and-test
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -75,7 +75,7 @@ jobs:
           path: dist
 
       - name: Playwright (софтверный WebGL через SwiftShader), шард ${{ matrix.shard }}/4
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
 
       # при падении шарда — отчёт + артефакты тестов (скриншоты/видео/трейсы), чтобы локализовать флейк
       - uses: actions/upload-artifact@v4
@@ -124,3 +124,34 @@ jobs:
         id: deployment
         with:
           retries: 2
+
+  pr-preview:
+    name: PR preview — сборка и артефакт dist
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-pr-${{ github.event.number }}
+          path: dist
+          retention-days: 7
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '🧪 PR preview build готов: артефакт `preview-pr-${{ github.event.number }}` (Actions → PR preview). Локально: скачать artifact → распаковать → `npx vite preview` или любой static-сервер.',
+            });
