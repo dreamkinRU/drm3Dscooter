@@ -59,6 +59,15 @@ export function computeArTargetPoint(hit: Vec3Like, camPos: Vec3Like, minDist = 
   return { x: hit.x, y: hit.y, z: hit.z };
 }
 
+/**
+ * Yaw (поворот вокруг вертикальной оси Y) из кватерниона hit-pose. Модель в AR всегда
+ * стоит вертикально на горизонтальной плоскости XZ — наклон/roll позы (стена, наклонный пол) отбрасываем.
+ */
+export function computeArYaw(q: { x: number; y: number; z: number; w: number }): number {
+  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ');
+  return euler.y;
+}
+
 export interface ArSessionOptions {
   onStart?: () => void;
   onEnd?: () => void;
@@ -222,10 +231,11 @@ export class ArSession {
     const camPos = new THREE.Vector3();
     this.camera.getWorldPosition(camPos);
     const target = computeArTargetPoint(p, camPos);
-    this.placeAt(target.x, target.y, target.z, q.x, q.y, q.z, q.w);
+    // только yaw из позы hit-test: модель всегда стоит вертикально на плоскости XZ
+    this.placeAt(target.x, target.y, target.z, computeArYaw(q));
   }
 
-  private placeAt(px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number): void {
+  private placeAt(px: number, py: number, pz: number, yaw: number): void {
     const model = this.getModel();
     if (!model) return;
     if (!this.placed) {
@@ -253,7 +263,7 @@ export class ArSession {
       this.scaleFactor = 1;
     }
     this.placed.position.set(px, py, pz);
-    this.placed.quaternion.set(qx, qy, qz, qw);
+    this.placed.rotation.set(0, yaw, 0);
     this.placed.visible = true;
   }
 
@@ -266,13 +276,18 @@ export class ArSession {
     forward.y = 0;
     if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.normalize();
-    this.placeAt(camPos.x + forward.x * 1.5, 0, camPos.z + forward.z * 1.5, 0, 0, 0, 1);
+    this.placeAt(camPos.x + forward.x * 1.5, 0, camPos.z + forward.z * 1.5, Math.atan2(-forward.x, -forward.z));
   }
 
   /** Увеличить/уменьшить размещённую модель (итоговый множитель 0.3..2.5 от базового масштаба). */
   adjustScale(factor: number): void {
     this.scaleFactor = Math.min(2.5, Math.max(0.3, this.scaleFactor * factor));
     if (this.inner) this.inner.scale.setScalar(this.baseScale * this.scaleFactor);
+  }
+
+  /** Поворот размещённой модели вокруг вертикальной оси Y (кнопки ⟲/⟳ в AR-панели). */
+  rotateY(angle: number): void {
+    if (this.placed) this.placed.rotateY(angle);
   }
 
   /** Сдвинуть размещённую модель в мировой плоскости XZ. */
