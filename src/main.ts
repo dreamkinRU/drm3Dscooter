@@ -1024,13 +1024,17 @@ function setupRailSections(): void {
 /** Секция «Окружение»: пресеты фона сцены / пола под моделью. */
 function setupEnvironment(): void {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#env-block [data-env]'));
+  const syncActive = (preset: string): void => {
+    for (const b of buttons) b.classList.toggle('active', b.dataset.env === preset);
+  };
   for (const btn of buttons) {
     btn.addEventListener('click', () => {
       const preset = btn.dataset.env as EnvironmentPreset;
       viewer.setEnvironment(preset);
-      for (const b of buttons) b.classList.toggle('active', b === btn);
+      syncActive(preset);
     });
   }
+  syncActive('ground'); // дефолтный пресет
 }
 
 /**
