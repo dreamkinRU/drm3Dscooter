@@ -62,6 +62,7 @@ export function computeArTargetPoint(hit: Vec3Like, camPos: Vec3Like, minDist = 
 export interface ArSessionOptions {
   onStart?: () => void;
   onEnd?: () => void;
+  onPlaced?: () => void;
   targetHeight?: number;
 }
 
@@ -193,6 +194,17 @@ export class ArSession {
   private readonly handleSelect = async (event: XRInputSourceEvent): Promise<void> => {
     const session = this.session;
     if (!session || !this.active) return;
+    try {
+      await this.handleSelectInner(event);
+    } catch {
+      // tap не должен молча ронять размещение — фолбэк перед камерой
+      this.placeFallback();
+    }
+  };
+
+  private async handleSelectInner(event: XRInputSourceEvent): Promise<void> {
+    const session = this.session;
+    if (!session || !this.active) return;
     if (this.lastHitPose) {
       this.placeModel(this.lastHitPose);
       return;
@@ -255,6 +267,7 @@ export class ArSession {
     this.placed.position.set(px, py, pz);
     this.placed.quaternion.set(qx, qy, qz, qw);
     this.placed.visible = true;
+    this.options.onPlaced?.();
   }
 
   /** Фолбэк: нет hit-точки — ставим модель на 1.5 м перед камерой на уровне пола. */

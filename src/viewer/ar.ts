@@ -24,6 +24,7 @@ export class ArModule {
         this.v.scene.background = null;
         if (s.modelRoot) s.modelRoot.visible = false;
       },
+      onPlaced: () => s.onArPlaced?.(),
       onEnd: () => {
         s.arSession = null;
         this.v.container.classList.remove('ar-active');

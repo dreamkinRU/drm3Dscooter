@@ -349,10 +349,12 @@ export class CoreModule {
     if (s.needsRender) {
       s.needsRender = false;
       this.renderFrame();
-      if (!s.compareMode) {
-        v.hotspots.updateHotspots();
-        v.measure.updateMeasurementLabels();
-      }
+    }
+    // метки и замеры перепроецируем каждый кадр (не только при рендере):
+    // на мобильном layout меняется без события рендера (URL-bar, шит) — метки не должны «залипать»
+    if (!s.compareMode) {
+      v.hotspots.updateHotspots();
+      v.measure.updateMeasurementLabels();
     }
   };
 
