@@ -550,6 +550,7 @@ const viewer = new Viewer(container, {
     btnAr.classList.toggle('active', active);
     arBar.hidden = !active;
   },
+  onArPlaced: () => setUploadStatus('AR: модель установлена — тап по полу перемещает, −/+ меняют размер', 'ok'),
   onPartSelect: (partId) => {
     for (const btn of Array.from(partGroups.querySelectorAll<HTMLElement>('.part-btn'))) {
       btn.classList.toggle('active', btn.dataset.partId === partId);

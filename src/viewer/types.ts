@@ -79,6 +79,8 @@ export interface ViewerOptions {
   onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
   /** Уведомление о старте/завершении AR-сессии (WebXR) — для подсветки кнопки. */
   onArStateChange?: (active: boolean) => void;
+  /** Вызывается, когда модель установлена/перемещена в AR (tap). */
+  onArPlaced?: () => void;
 }
 
 /** Всё изменяемое состояние Viewer, разделяемое между модулями. */
@@ -96,6 +98,7 @@ export interface ViewerState {
   highlightedMeshIndex: number | null;
   onAnchorsChange?: (anchors: Record<string, [number, number, number]>) => void;
   onArStateChange?: (active: boolean) => void;
+  onArPlaced?: () => void;
   arSession: ArSession | null;
   modelRoot: THREE.Object3D | null;
   ground: THREE.Group | null;
@@ -164,6 +167,7 @@ export function createViewerState(options: ViewerOptions): ViewerState {
     highlightedMeshIndex: null,
     onAnchorsChange: options.onAnchorsChange,
     onArStateChange: options.onArStateChange,
+    onArPlaced: options.onArPlaced,
     arSession: null,
     modelRoot: null,
     ground: null,
