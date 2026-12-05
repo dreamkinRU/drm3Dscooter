@@ -2002,6 +2002,17 @@ dialog::backdrop {
     display: none;
   }
 
+  /* AR-панель на мобильном — поверх bottom sheet и футера, иначе замок/кнопки не видны */
+  #ar-bar {
+    bottom: calc(var(--footer-h) + 52px);
+    z-index: 20;
+    max-width: calc(100vw - 16px);
+  }
+
+  #ar-rings {
+    z-index: 7;
+  }
+
   #app-footer {
     position: sticky;
     bottom: 0;
@@ -2387,6 +2398,30 @@ dialog::backdrop {
   color: var(--text);
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+#btn-hard-reload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+#btn-hard-reload:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#btn-hard-reload svg {
+  width: 15px;
+  height: 15px;
 }
 
 .topbar-version {

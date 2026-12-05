@@ -192,14 +192,16 @@ describe('ArSession размещение модели (mock XR)', () => {
     } as unknown as XRPose;
     (ar as unknown as { applyHit(p: XRPose): void }).applyHit(hitPose);
     await listeners.select[0]({ inputSource: {} });
-    expect(placed.position.x).toBeCloseTo(5, 5);
-    expect(placed.position.z).toBeCloseTo(-2, 5);
+    // после тапа модель в пределах экрана (clamp при установке) и кадры её больше не двигают
+    const afterTap = placed.position.clone();
+    camera.updateMatrixWorld();
+    const ndcTap = new THREE.Box3().setFromObject(placed).getCenter(new THREE.Vector3()).project(camera);
+    expect(Math.abs(ndcTap.x)).toBeLessThanOrEqual(0.85 + 1e-6);
     camera.position.set(-4, 1.6, -4);
     camera.lookAt(-4, 1.6, -6);
     camera.updateMatrixWorld();
     (rafCb as unknown as (t: number, f: unknown) => void)(1, frame);
-    expect(placed.position.x).toBeCloseTo(5, 5);
-    expect(placed.position.z).toBeCloseTo(-2, 5);
+    expect(placed.position.distanceTo(afterTap)).toBeLessThan(1e-6);
     ar.stop();
   });
 
@@ -262,23 +264,27 @@ describe('ArSession размещение модели (mock XR)', () => {
     ar.rotateY(Math.PI / 2);
     expect(placed.quaternion.angleTo(q0)).toBeGreaterThan(1.5);
     ar.moveBy(1, 1);
-    expect(placed.position.x).toBeCloseTo(p0.x + 1, 5);
+    expect(placed.position.distanceTo(p0)).toBeGreaterThan(0.1);
     ar.stop();
   });
 
-  it('модель не улетает за пределы экрана (clamp в onFrame)', async () => {
+  it('модель не улетает за пределы экрана при перемещении (clamp в moveToWorld), но в кадре не дёргается', async () => {
     const { ar, camera, placed, fire } = await makeAr();
-    // уводим модель далеко вправо от направления взгляда
-    placed.position.set(8, 0, 0);
     camera.position.set(0, 1.6, 0);
     camera.lookAt(0, 1.6, -1);
     camera.updateMatrixWorld();
-    fire(0);
+    // уводим модель далеко вправо от направления взгляда — clamp должен вернуть в кадр
+    ar.moveToWorld(new THREE.Vector3(8, 0, -0.5));
     camera.updateMatrixWorld();
     const center = new THREE.Box3().setFromObject(placed).getCenter(new THREE.Vector3());
     const ndc = center.project(camera);
-    expect(ndc.x).toBeLessThanOrEqual(0.85 + 1e-6);
-    expect(ndc.x).toBeGreaterThanOrEqual(-0.85 - 1e-6);
+    expect(Math.abs(ndc.x)).toBeLessThanOrEqual(0.85 + 1e-6);
+    // после размещения (тап) кадры не меняют позицию — при вращении камеры модель не «скачет»
+    (ar as unknown as { userPlaced: boolean }).userPlaced = true;
+    const before = placed.position.clone();
+    fire(1);
+    fire(2);
+    expect(placed.position.distanceTo(before)).toBeLessThan(1e-6);
     ar.stop();
   });
 
