@@ -11,6 +11,7 @@ import {
   splitByMaterial,
 } from '../model-prepare';
 import { computeSplitX } from './compare';
+import { buildEnvironment, environmentBackground, environmentFog } from './environments';
 import { createGround, updateGround } from './ground';
 import type { EnvironmentPreset, ViewMode } from './types';
 import type { LightingSettings } from './types';
@@ -210,18 +211,35 @@ export class CoreModule {
     this.setEnvironment(this.v.state.environment);
   }
 
-  /** Пресет фона-окружения: «Только модель» / «Грунт» (по умолчанию) / «Сетка» / «Студия» / «Ночь». */
+  private readonly envGroups = new Map<EnvironmentPreset, THREE.Group>();
+
+  /** Пресет фона-окружения: «Только модель» / «Грунт» / «Сетка» / «Студия» / «Ночь» / «Улица» / «Гараж» / «Дом». */
   setEnvironment(preset: EnvironmentPreset): void {
     const s = this.v.state;
     s.environment = preset;
+    const scene = this.v.scene;
+    // доп. группы окружения (улица/гараж/дом) — ленивая сборка, показываем только активную
+    for (const [key, group] of this.envGroups) group.visible = key === preset;
+    if (!this.envGroups.has(preset)) {
+      const group = buildEnvironment(preset);
+      if (group) {
+        group.visible = false;
+        scene.add(group);
+        this.envGroups.set(preset, group);
+      }
+    }
+    const activeEnv = this.envGroups.get(preset);
+    if (activeEnv) activeEnv.visible = true;
+    // «пол»-диск показываем только для пресетов без своего пола
+    const hasOwnFloor = preset === 'street' || preset === 'garage' || preset === 'room';
     const ground = s.ground;
     if (ground) {
-      ground.visible = preset !== 'none';
+      ground.visible = preset !== 'none' && !hasOwnFloor;
       const grid = ground.children[2] as THREE.GridHelper | undefined;
       if (grid) grid.visible = preset === 'grid';
     }
-    this.v.scene.background =
-      preset === 'studio' ? new THREE.Color(0x141a24) : preset === 'night' ? new THREE.Color(0x0a0f1a) : null;
+    scene.background = environmentBackground(preset);
+    scene.fog = environmentFog(preset);
     this.requestRender();
   }
 

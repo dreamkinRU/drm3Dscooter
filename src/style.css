@@ -82,17 +82,6 @@ body {
   flex: 1;
 }
 
-.topbar-mode {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-raise);
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
 .view-segment {
   display: inline-flex;
   gap: 2px;
@@ -1177,11 +1166,7 @@ body {
 
   /* топбар на узком экране не должен растягивать сетку: прячем имя модели и чип режима */
   .topbar-model,
-  .topbar-mode {
-    display: none;
-  }
-
-  #part-details {
+    #part-details {
     max-height: 42vh;
   }
 

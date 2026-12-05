@@ -131,6 +131,7 @@ export class ArSession {
     this.placeFallback();
     session.addEventListener('end', this.handleEnd);
     session.addEventListener('select', this.handleSelect);
+    session.addEventListener('selectend', this.handleSelect);
     try {
       const space = this.renderer.xr.getReferenceSpace();
       if (space && session.requestHitTestSource) {
@@ -196,11 +197,8 @@ export class ArSession {
       this.placeModel(this.lastHitPose);
       return;
     }
-    if (!this.placed) {
-      // нет hit-результата — ставим перед камерой, чтобы модель вообще появилась
-      this.placeFallback();
-      return;
-    }
+    // нет hit-результата — всегда ставим/передвигаем модель перед камерой, чтобы tap работал
+    this.placeFallback();
     // фолбэк, если persistent hit-test недоступен: transient hit-test по источнику ввода
     // (в @types/webxr сигнатура задекларирована как options-объект, по спеку — сам inputSource)
     if (session.requestHitTestSourceForTransientInput && event.inputSource) {
@@ -304,6 +302,7 @@ export class ArSession {
     if (session) {
       session.removeEventListener('end', this.handleEnd);
       session.removeEventListener('select', this.handleSelect);
+      session.removeEventListener('selectend', this.handleSelect);
       if (this.rafId) session.cancelAnimationFrame(this.rafId);
       this.hitTestSource?.cancel();
       this.pendingTransientSource?.cancel();
