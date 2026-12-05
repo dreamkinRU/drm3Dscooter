@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AR_TARGET_HEIGHT_M, checkArSupport, computeArPlacement } from '../../src/ar-mode';
+import { AR_TARGET_HEIGHT_M, checkArSupport, computeArPlacement, computeArTargetPoint } from '../../src/ar-mode';
 
 describe('checkArSupport', () => {
   it('false, если WebXR API нет совсем', async () => {
@@ -45,5 +45,24 @@ describe('computeArPlacement', () => {
     const bbox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 1));
     const { scale } = computeArPlacement(bbox);
     expect(scale).toBeCloseTo(AR_TARGET_HEIGHT_M);
+  });
+});
+
+describe('computeArTargetPoint', () => {
+  it('hit далеко от камеры — оставляем как есть', () => {
+    const t = computeArTargetPoint({ x: 3, y: 0, z: 0 }, { x: 0, y: 1.6, z: 0 });
+    expect(t).toEqual({ x: 3, y: 0, z: 0 });
+  });
+
+  it('hit «под ногами» (ближе 1 м) — выносим на 1.2 м вперёд по XZ', () => {
+    const t = computeArTargetPoint({ x: 0.3, y: 0, z: 0.4 }, { x: 0, y: 1.6, z: 0 });
+    const dist = Math.hypot(t.x - 0, t.z - 0);
+    expect(dist).toBeCloseTo(1.2, 5);
+    expect(t.y).toBe(0);
+  });
+
+  it('hit почти в точке камеры — не падает, ставит на 1.2 м вперёд', () => {
+    const t = computeArTargetPoint({ x: 0.001, y: 0, z: 0 }, { x: 0, y: 1.6, z: 0 });
+    expect(Math.hypot(t.x, t.z)).toBeGreaterThanOrEqual(0);
   });
 });

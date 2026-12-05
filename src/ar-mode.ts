@@ -39,6 +39,26 @@ export function computeArPlacement(
   };
 }
 
+export interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * Точка размещения модели в AR: если hit-точка ближе minDist к камере (модель «под ногами»),
+ * выносим её на placeDist метров вперёд по направлению взгляда (по XZ), высоту берём из hit.
+ */
+export function computeArTargetPoint(hit: Vec3Like, camPos: Vec3Like, minDist = 1.0, placeDist = 1.2): Vec3Like {
+  const dx = hit.x - camPos.x;
+  const dz = hit.z - camPos.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < minDist && dist > 1e-4) {
+    return { x: camPos.x + (dx / dist) * placeDist, y: hit.y, z: camPos.z + (dz / dist) * placeDist };
+  }
+  return { x: hit.x, y: hit.y, z: hit.z };
+}
+
 export interface ArSessionOptions {
   onStart?: () => void;
   onEnd?: () => void;
@@ -174,6 +194,11 @@ export class ArSession {
       this.placeModel(this.lastHitPose);
       return;
     }
+    if (!this.placed) {
+      // нет hit-результата — ставим перед камерой, чтобы модель вообще появилась
+      this.placeFallback();
+      return;
+    }
     // фолбэк, если persistent hit-test недоступен: transient hit-test по источнику ввода
     // (в @types/webxr сигнатура задекларирована как options-объект, по спеку — сам inputSource)
     if (session.requestHitTestSourceForTransientInput && event.inputSource) {
@@ -192,10 +217,24 @@ export class ArSession {
   /** Ставит (или переносит) модель в hit-позу, в реальном масштабе. */
   private placeModel(pose: XRPose | null): void {
     if (!pose) return;
+    const p = pose.transform.position;
+    const q = pose.transform.orientation;
+    const camPos = new THREE.Vector3();
+    this.camera.getWorldPosition(camPos);
+    const target = computeArTargetPoint(p, camPos);
+    this.placeAt(target.x, target.y, target.z, q.x, q.y, q.z, q.w);
+  }
+
+  private placeAt(px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number): void {
     const model = this.getModel();
     if (!model) return;
     if (!this.placed) {
       const clone = model.clone(true);
+      // исходная модель в AR скрыта (onStart) — клон делаем явно видимым
+      clone.visible = true;
+      clone.traverse((o) => {
+        o.visible = true;
+      });
       clone.updateMatrixWorld(true);
       const bbox = new THREE.Box3().setFromObject(clone);
       if (bbox.isEmpty()) return;
@@ -213,21 +252,21 @@ export class ArSession {
       this.baseScale = scale;
       this.scaleFactor = 1;
     }
-    const p = pose.transform.position;
-    const q = pose.transform.orientation;
-    // модель не должна появляться «под ногами»: если hit-точка ближе 1 м к камере,
-    // выносим её на 1.2 м вперёд по направлению взгляда (по XZ)
+    this.placed.position.set(px, py, pz);
+    this.placed.quaternion.set(qx, qy, qz, qw);
+    this.placed.visible = true;
+  }
+
+  /** Фолбэк: нет hit-точки — ставим модель на 1.5 м перед камерой на уровне пола. */
+  private placeFallback(): void {
     const camPos = new THREE.Vector3();
     this.camera.getWorldPosition(camPos);
-    const target = new THREE.Vector3(p.x, p.y, p.z);
-    const dir = new THREE.Vector3(p.x - camPos.x, 0, p.z - camPos.z);
-    if (dir.length() < 1.0 && dir.length() > 1e-4) {
-      dir.normalize();
-      target.copy(camPos).addScaledVector(dir, 1.2);
-      target.y = p.y;
-    }
-    this.placed.position.set(target.x, target.y, target.z);
-    this.placed.quaternion.set(q.x, q.y, q.z, q.w);
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    this.placeAt(camPos.x + forward.x * 1.5, 0, camPos.z + forward.z * 1.5, 0, 0, 0, 1);
   }
 
   /** Увеличить/уменьшить размещённую модель (итоговый множитель 0.3..2.5 от базового масштаба). */
