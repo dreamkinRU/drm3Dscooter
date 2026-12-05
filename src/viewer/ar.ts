@@ -54,6 +54,11 @@ export class ArModule {
     this.v.state.arSession?.adjustScale(factor);
   }
 
+  /** Повернуть модель в AR вокруг вертикальной оси (кнопки ⟲/⟳). */
+  rotateY(angle: number): void {
+    this.v.state.arSession?.rotateY(angle);
+  }
+
   private readonly raycaster = new THREE.Raycaster();
 
   /** Перетаскивание модели в AR пальцем: пересечение луча с плоскостью размещённой модели. */

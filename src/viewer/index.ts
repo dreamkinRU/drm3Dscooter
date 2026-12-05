@@ -366,6 +366,10 @@ export class Viewer {
     this.ar.adjustScale(factor);
   }
 
+  arRotate(angle: number): void {
+    this.ar.rotateY(angle);
+  }
+
   arScreenDragTo(clientX: number, clientY: number): void {
     this.ar.screenDragTo(clientX, clientY);
   }

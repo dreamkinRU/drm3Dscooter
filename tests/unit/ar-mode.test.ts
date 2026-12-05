@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AR_TARGET_HEIGHT_M, checkArSupport, computeArPlacement, computeArTargetPoint } from '../../src/ar-mode';
+import {
+  AR_TARGET_HEIGHT_M,
+  checkArSupport,
+  computeArPlacement,
+  computeArTargetPoint,
+  computeArYaw,
+} from '../../src/ar-mode';
 
 describe('checkArSupport', () => {
   it('false, если WebXR API нет совсем', async () => {
@@ -67,6 +73,29 @@ describe('computeArTargetPoint', () => {
   });
 });
 
+describe('computeArYaw', () => {
+  it('identity-кватернион → yaw 0', () => {
+    expect(computeArYaw({ x: 0, y: 0, z: 0, w: 1 })).toBeCloseTo(0);
+  });
+
+  it('поворот на 90° вокруг Y → yaw PI/2', () => {
+    const s = Math.sin(Math.PI / 4);
+    const c = Math.cos(Math.PI / 4);
+    expect(computeArYaw({ x: 0, y: s, z: 0, w: c })).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('наклон позы (поворот вокруг X, «вертикальная» поверхность) не даёт pitch в yaw', () => {
+    const s = Math.sin(Math.PI / 4);
+    const c = Math.cos(Math.PI / 4);
+    expect(computeArYaw({ x: s, y: 0, z: 0, w: c })).toBeCloseTo(0);
+  });
+
+  it('сложная поза (pitch + yaw + roll) → yaw извлекается корректно', () => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 1.0, -0.2, 'YXZ'));
+    expect(computeArYaw(q)).toBeCloseTo(1.0);
+  });
+});
+
 describe('ArSession размещение модели (mock XR)', () => {
   it('при старте AR модель сразу появляется в сцене видимой', async () => {
     const { ArSession } = await import('../../src/ar-mode');
@@ -118,6 +147,12 @@ describe('ArSession размещение модели (mock XR)', () => {
       if ((o as THREE.Mesh).isMesh && o.visible) sawVisibleMesh = true;
     });
     expect(sawVisibleMesh).toBe(true);
+    // модель стоит вертикально на плоскости XZ: только yaw, без pitch/roll
+    expect(placed?.rotation.x).toBeCloseTo(0);
+    expect(placed?.rotation.z).toBeCloseTo(0);
+    // rotateY поворачивает размещённую модель вокруг вертикальной оси
+    ar.rotateY(Math.PI / 2);
+    expect(placed?.rotation.y).toBeCloseTo(Math.PI / 2);
     ar.stop();
   });
 });

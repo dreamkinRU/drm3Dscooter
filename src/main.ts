@@ -112,6 +112,8 @@ const btnRailEnvEl = document.querySelector<HTMLButtonElement>('#btn-rail-env');
 const arBarEl = document.querySelector<HTMLElement>('#ar-bar');
 const arScaleDownEl = document.querySelector<HTMLButtonElement>('#ar-scale-down');
 const arScaleUpEl = document.querySelector<HTMLButtonElement>('#ar-scale-up');
+const arRotateLeftEl = document.querySelector<HTMLButtonElement>('#ar-rotate-left');
+const arRotateRightEl = document.querySelector<HTMLButtonElement>('#ar-rotate-right');
 const btnHintsToggleEl = document.querySelector<HTMLButtonElement>('#btn-hints-toggle');
 const mappingOpenEl = document.querySelector<HTMLButtonElement>('#mapping-open');
 const explodePartsEl = document.querySelector<HTMLElement>('#explode-parts');
@@ -195,6 +197,8 @@ if (
   !arBarEl ||
   !arScaleDownEl ||
   !arScaleUpEl ||
+  !arRotateLeftEl ||
+  !arRotateRightEl ||
   !btnHintsToggleEl ||
   !mappingOpenEl ||
   !explodePartsEl ||
@@ -288,6 +292,8 @@ const btnRailEnv = btnRailEnvEl;
 const arBar = arBarEl;
 const arScaleDown = arScaleDownEl;
 const arScaleUp = arScaleUpEl;
+const arRotateLeft = arRotateLeftEl;
+const arRotateRight = arRotateRightEl;
 const btnHintsToggle = btnHintsToggleEl;
 const mappingOpen = mappingOpenEl;
 const explodeParts = explodePartsEl;
@@ -830,6 +836,9 @@ function setupAr(): void {
   // размер модели в AR кнопками +/-
   arScaleDown.addEventListener('click', () => viewer.arAdjustScale(0.8));
   arScaleUp.addEventListener('click', () => viewer.arAdjustScale(1.25));
+  // поворот модели в AR вокруг вертикальной оси кнопками ⟲/⟳ (шаг 30°)
+  arRotateLeft.addEventListener('click', () => viewer.arRotate(-Math.PI / 6));
+  arRotateRight.addEventListener('click', () => viewer.arRotate(Math.PI / 6));
   // перемещение модели пальцем: drag по экрану в AR-режиме
   let arDragging = false;
   container?.addEventListener('pointerdown', () => {
