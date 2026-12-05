@@ -1,5 +1,5 @@
 import './style.css';
-import { DEFAULT_LIGHTING, Viewer, type EnvironmentPreset, type LightingSettings } from './viewer';
+import { DEFAULT_LIGHTING, Viewer, type LightingSettings } from './viewer';
 import {
   catalogId,
   clearCatalog,
@@ -27,6 +27,7 @@ import {
   type ExplodeSettings,
 } from './exploded-view';
 import { icon, icons, injectIcons } from './ui/icons';
+import { setupEnvironment as setupEnvironmentRail, setupHintsToggle as setupHintsToggleRail, setupMobileSections as setupMobileSectionsRail, setupRailSections as setupRailSectionsRail } from './ui/rail';
 import { showToast } from './ui/toast';
 import type { MeshPickInfo } from './viewer/types';
 import { initHelp } from './ui/help';
@@ -620,13 +621,26 @@ setupHotkeys();
 setupCompare();
 setupAr();
 setupMappingOpen();
-setupRailSections();
-setupEnvironment();
-setupHintsToggle();
-setupMobileSections();
 viewer.setMeshPickHandler(handleMeshPick);
 initHelp({ modal: helpModal, closeButton: helpClose, openButton: btnHelp });
 const bottomSheet = initBottomSheet(partDetails, sheetToggle, sheetHandle);
+
+const railDeps = {
+  viewer,
+  sections: [
+    [accExplode, btnRailExplode],
+    [accClip, btnRailClip],
+    [accEnv, btnRailEnv],
+  ] as [HTMLDetailsElement, HTMLButtonElement][],
+  allSections: [accExplode, accParts, accClip, accEnv],
+  bottomSheet,
+  hintsToggle: btnHintsToggle,
+};
+
+setupRailSectionsRail(railDeps);
+setupEnvironmentRail({ viewer });
+setupHintsToggleRail({ hintsToggle: btnHintsToggle });
+setupMobileSectionsRail({ allSections: [accExplode, accParts, accClip, accEnv] });
 renderDetails(null);
 void loadModel();
 
@@ -988,92 +1002,6 @@ function renderPartGroups(): void {
 /** Кнопка «Сопоставить меши вручную» в аккордеоне «Редактор деталей» — открывает панель маппинга в любой момент. */
 function setupMappingOpen(): void {
   mappingOpen.addEventListener('click', () => showMappingPanel());
-}
-
-/**
- * Рельса-секции: иконки «Взрыв-схема»/«Сечение» открывают соответствующую секцию в правой панели.
- * Правая панель — аккордеон: при открытии одной секции остальные сворачиваются, у активной секции
- * в рельсе подсвечивается подпись.
- */
-function setupRailSections(): void {
-  const sections: [HTMLDetailsElement, HTMLButtonElement][] = [
-    [accExplode, btnRailExplode],
-    [accClip, btnRailClip],
-    [accEnv, btnRailEnv],
-  ];
-  const all = [accExplode, accParts, accClip, accEnv];
-  for (const [acc, btn] of sections) {
-    btn.addEventListener('click', () => {
-      acc.open = !acc.open;
-      // на мобильном выбор секции в рельсе поднимает bottom sheet, иначе настройка не видна
-      if (acc.open && window.matchMedia('(max-width: 900px)').matches) bottomSheet.open();
-    });
-    acc.addEventListener('toggle', () => {
-      btn.classList.toggle('active', acc.open);
-      if (acc.open) for (const other of all) if (other !== acc) other.open = false;
-    });
-  }
-  accParts.addEventListener('toggle', () => {
-    if (accParts.open) for (const other of all) if (other !== accParts) other.open = false;
-  });
-  btnRailExplode.classList.toggle('active', accExplode.open);
-  btnRailClip.classList.toggle('active', accClip.open);
-  btnRailEnv.classList.toggle('active', accEnv.open);
-}
-
-/** Секция «Окружение»: пресеты фона сцены / пола под моделью. */
-function setupEnvironment(): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#env-block [data-env]'));
-  const syncActive = (preset: string): void => {
-    for (const b of buttons) b.classList.toggle('active', b.dataset.env === preset);
-  };
-  for (const btn of buttons) {
-    btn.addEventListener('click', () => {
-      const preset = btn.dataset.env as EnvironmentPreset;
-      viewer.setEnvironment(preset);
-      syncActive(preset);
-    });
-  }
-  syncActive('ground'); // дефолтный пресет
-}
-
-/**
- * Подсказки (title) у кнопок левой рельсы: на мобильном по умолчанию выключены,
- * включаются переключателем «Подсказки» в футере.
- */
-function setupHintsToggle(): void {
-  const railButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#viewer-toolbar button'));
-  for (const b of railButtons) if (b.title) b.dataset.hint = b.title;
-  const mq = window.matchMedia('(max-width: 900px)');
-  let hintsOn = !mq.matches;
-  const apply = (): void => {
-    document.body.classList.toggle('hints-on', hintsOn);
-    btnHintsToggle.classList.toggle('active', hintsOn);
-    for (const b of railButtons) {
-      if (hintsOn && b.dataset.hint) b.title = b.dataset.hint;
-      else b.removeAttribute('title');
-    }
-  };
-  btnHintsToggle.addEventListener('click', () => {
-    hintsOn = !hintsOn;
-    apply();
-  });
-  mq.addEventListener('change', (e) => {
-    hintsOn = !e.matches;
-    apply();
-  });
-  apply();
-}
-
-/** На мобильном все секции-аккордеоны свёрнуты по умолчанию (максимум обзора 3D). */
-function setupMobileSections(): void {
-  const mq = window.matchMedia('(max-width: 900px)');
-  const collapse = (): void => {
-    if (!mq.matches) return;
-    for (const acc of [accExplode, accParts, accClip, accEnv]) acc.open = false;
-  };
-  mq.addEventListener('change', collapse);
-  collapse();
 }
 
 function setupClipping(): void {
