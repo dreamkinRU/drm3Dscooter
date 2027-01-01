@@ -90,9 +90,9 @@ export function footrest(a: Assembly) {
   // Swept pad with a high central crown, rounded back corners and a narrow lip.
   const stations = [
     // x, height, half width, edge drop
-    [66, -43, 62, 2],
-    [60, -42, 68, 4],
-    [49, -37, 69, 6],
+    [66, -51, 62, 2],
+    [60, -50, 68, 4],
+    [49, -41, 69, 6],
     [38, -23, 68, 7],
     [23, 1, 65, 8],
     [9, 17, 64, 9],
@@ -164,9 +164,11 @@ export function footrest(a: Assembly) {
   g.computeVertexNormals();
   a.mesh(g, rubber);
   const cheek = outline([
-    [51, -48],
-    [46, -19],
-    [19, 4],
+    [52, -55],
+    [47, -47],
+    [35, -27],
+    [17, 0],
+    [2, 13],
     [-13, 20],
     [-40, 17],
     [-41, -8],
@@ -177,18 +179,18 @@ export function footrest(a: Assembly) {
     [22, -129],
     [39, -127],
     [43, -105],
-    [41, -49],
+    [41, -59],
   ]);
   for (const s of [-1, 1]) {
     a.plate(cheek, s * 37, 9, paint, 2);
     a.bolt(-3, -25, 44 * s, 5.4, s);
-    a.bolt(26, -15, 44 * s, 4.5, s);
+    a.bolt(23, -22, 44 * s, 4.5, s);
     a.disc(26, -123, s * 46, 15, 12, gold);
     a.disc(26, -123, s * 41, 18, 8, cap);
     a.bolt(26, -123, s * 52, 7, s);
-    a.box([60, 12, 8], [-8, 2, s * 41], trim, 3);
+    a.box([48, 12, 8], [-14, 2, s * 41], trim, 3);
   }
   a.box([44, 12, 75], [-9, -5, 0], trim, 4);
-  a.box([54, 20, 71], [41, -59, 0], paint, 3);
+  a.box([47, 19, 78], [39, -62, 0], paint, 3);
   a.disc(26, -123, 0, 10, 142, steel);
 }

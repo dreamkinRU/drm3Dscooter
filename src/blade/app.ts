@@ -297,7 +297,11 @@ function list() {
   get('#list').innerHTML = result || '<p class="soft">Совпадений нет. Попробуйте «колесо».</p>';
   const list = get('#list'),
     selected = list.querySelector<HTMLElement>('.item.on');
-  if (selected && !q) list.scrollTop = Math.max(0, selected.offsetTop - list.clientHeight + 55);
+  if (selected && !q) {
+    const row = selected.offsetHeight || 40;
+    const visible = Math.max(1, Math.floor(list.clientHeight / row));
+    list.scrollTop = Math.max(0, selected.offsetTop - (visible - 1) * row);
+  }
 }
 function heading(name: string) {
   return '<div class="row heading">' + name + grow + tool('link', Link2, 'Скопировать ссылку') + '</div>';

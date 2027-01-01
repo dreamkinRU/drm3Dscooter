@@ -155,8 +155,8 @@ export function buildModel() {
       }
     }
   }
-  footrest(part('footrest', [-385, 331, 0], [112, 254, 175]));
-  brakeLight(part('tail_lamp', [-409, 331, 0], [-83, 168, -210]));
+  footrest(part('footrest', [-385, 331, 0], [152, 369, 175]));
+  brakeLight(part('tail_lamp', [-409, 331, 0], [-86, 223, -389]));
   deck.box([39, 29, 25], [-256, -46, -85], trim);
   deck.tube([-256, -53, -85], [-308, -204, -157], 9, paint);
   deck.box([60, 9, 34], [-308, -207, -157], trim);

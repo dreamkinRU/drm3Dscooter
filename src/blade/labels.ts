@@ -20,14 +20,14 @@ const placements: Partial<Record<Id, [number, number]>> = {
   front_wheel: [1, -96],
   rear_wheel: [-1, -85],
   deck: [-1, -118],
-  rear_fender: [-1, -72],
-  footrest: [-1, -40],
+  rear_fender: [1, -116],
+  footrest: [1, 44],
   tail_lamp: [1, -30],
   rotor: [1, -126],
   rear_drive_arm: [-1, -80],
   swingarm: [1, -92],
-  rear_suspension: [1, -68],
-  axle_nut: [1, 44],
+  rear_suspension: [-1, -62],
+  axle_nut: [1, -36],
 };
 type Rect = { x: number; y: number; w: number; h: number };
 export function labels(host: HTMLElement, pick: (id: Id) => void, focus: () => void) {
