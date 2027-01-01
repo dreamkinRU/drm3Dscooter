@@ -2,6 +2,12 @@ import '@fontsource-variable/inter';
 import './style.css';
 import {
   Box,
+  Focus,
+  Maximize,
+  Minimize,
+  Cuboid,
+  ArrowLeftRight,
+  BoxSelect,
   Layers,
   Wrench,
   Search,
@@ -38,7 +44,7 @@ const grow = '<div class="grow"></div>';
 const logo =
   '<div class="row logo"><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#ff893d" d="M16 1 30 9 16 17 2 9Z M2 13 16 21 30 13V18L16 26 2 18Z M2 21 16 29 30 21V24L16 32 2 24Z"/></svg><span>drm<em>3D</em>scooter</span></div>';
 const source = 'https://teverun.com/product/blade-gt-ii/';
-const modes = ['Обзор', 'Взрыв-схема', 'Сервис'];
+const modes = ['Обзор 3D', 'Взрыв-схема', 'Сервис'];
 const key = 'drm.blade-gt-ii.v1';
 type RecordBook = {
   settings: Settings;
@@ -71,8 +77,13 @@ function save() {
 const hash = new URLSearchParams(location.hash.slice(1));
 let current: Id = ids.find((i) => i === hash.get('part')) ?? 'rear_wheel';
 let mode = hash.get('view') === 'service' ? 2 : hash.get('view') === '3d' ? 1 : 0;
-let isolated = rear(current),
-  factor = 75,
+let photoMode = hash.get('view') === 'photo',
+  solo = hash.get('solo') === '1' && !photoMode,
+  spin = false;
+let isolated = hash.get('scope') === 'all' ? false : rear(current),
+  factor =
+    Math.min(100, Math.max(0, Number(hash.get('spread') ?? 75))) ||
+    (hash.get('spread') === '0' ? 0 : 75),
   labels = true,
   zoom = 1,
   query = '',
@@ -86,7 +97,16 @@ const tool = (a: string, i: IconNode, t: string, on = false) =>
 const selectPart = (list: Id[]) =>
   `<select aria-label="Деталь" id="part">${list.map((id) => `<option value="${id}" ${id === current ? 'selected' : ''}>${parts[id].name}</option>`).join('')}</select>`;
 function updateScene(animate = false) {
-  engine?.display(current, isolated, factor / 100, book.settings, animate);
+  const editor = mode === 1;
+  engine?.display(
+    current,
+    editor && isolated,
+    editor ? factor / 100 : 0,
+    book.settings,
+    animate,
+    editor,
+    solo,
+  );
 }
 async function load3D() {
   if (engine) {
@@ -101,10 +121,18 @@ async function load3D() {
     scene.replaceChildren();
     engine = lib.createScene(scene, choose);
     updateScene();
-  } catch {
+    engine.spin(spin);
+  } catch (error) {
+    console.error(error);
+    if (mode !== 1) {
+      photoMode = true;
+      draw();
+      notice('Недоступен WebGL 2. Включено фото.');
+      return;
+    }
     scene.innerHTML =
       '<div>Для вращения схемы нужен WebGL 2.<br>Включите аппаратное ускорение браузера.<br><br>' +
-      button('mode0', 'Вернуться к каталогу') +
+      button('fallback', 'Открыть фотографию') +
       '</div>';
   } finally {
     loading = false;
@@ -292,7 +320,7 @@ function editor() {
  ${slider('duration', 'Длительность', 100, 2000, ' мс', 50)}
  ${button('defaults', icon(RotateCcw, 15) + 'Сбросить параметры детали', 'sub')}</div>
  <div class="small soft">Условная геометрия. Для подбора запчастей и ремонта сверяйтесь с документацией Teverun.</div>
- ${button('export', icon(Download) + 'Экспорт схемы в GLB', 'btn pri big')}`;
+ ${button('export', icon(Download) + (solo ? 'Экспорт детали в GLB' : 'Экспорт схемы в GLB'), 'btn pri big')}`;
 }
 function service() {
   const p = parts[current],
@@ -311,15 +339,22 @@ function service() {
  <a class="sub" href="${source}" target="_blank" rel="noopener">Характеристики Teverun ${icon(ArrowUpRight, 16)}</a>`;
   panel.querySelector('textarea')!.value = book.notes[current] ?? '';
 }
-function draw() {
-  panel.classList.remove('searching');
-  const three = mode === 1;
+function updateLink() {
+  const editing = mode === 1;
   const url = new URL(location.href);
   url.hash = new URLSearchParams({
     part: current,
-    view: ['overview', '3d', 'service'][mode],
+    view: mode === 0 && photoMode ? 'photo' : ['overview', '3d', 'service'][mode],
+    ...(editing ? { scope: isolated ? 'rear' : 'all', spread: String(factor) } : {}),
+    ...(solo ? { solo: '1' } : {}),
   }).toString();
   history.replaceState(null, '', url);
+}
+function draw() {
+  panel.classList.remove('searching');
+  const editing = mode === 1,
+    three = editing || !photoMode;
+  updateLink();
   get('header').innerHTML =
     logo +
     '<div class="tabs">' +
@@ -339,15 +374,23 @@ function draw() {
     parts[current].name +
     '</span>' +
     grow +
-    (three ? 'Вращение мышью или пальцем' : 'Выберите деталь на фото или в списке') +
+    (three
+      ? 'Тяните для вращения · Двойной щелчок приближает деталь'
+      : 'Выберите деталь на фото или в списке') +
     '<span>v' +
     __APP_VERSION__ +
     '</span>';
   get('#caption').innerHTML =
     '<h1>' +
-    (three && isolated ? 'Задний узел' : 'Teverun Blade GT II') +
+    (solo ? parts[current].name : editing && isolated ? 'Задний узел' : 'Teverun Blade GT II') +
     '</h1><div class="soft small">' +
-    (three ? 'Упрощённая 3D-схема' : '60 В &nbsp; / &nbsp; 30 А·ч &nbsp; / &nbsp; 11″') +
+    (solo
+      ? 'Отдельная деталь'
+      : editing
+        ? 'Teverun Blade GT II &nbsp; / &nbsp; Схема'
+        : three
+          ? '60 В &nbsp; / &nbsp; 30 А·ч &nbsp; / &nbsp; 11″'
+          : 'Фото Teverun') +
     '</div>';
   photo.hidden = three;
   scene.hidden = !three;
@@ -356,18 +399,35 @@ function draw() {
   get('#tools').innerHTML =
     '<div class="rail">' +
     (three
-      ? tool('mode0', Image, 'Фотография') + tool('labels', Tags, 'Подписи', labels)
-      : tool('mode1', Orbit, 'Перейти в 3D') + tool('labels', Tags, 'Подписи', labels)) +
+      ? tool('focus', Focus, 'Приблизить деталь') +
+        tool('solo', BoxSelect, solo ? 'Показать сборку' : 'Показать только деталь', solo) +
+        tool('spin', Orbit, 'Автовращение', spin) +
+        tool('side', ArrowLeftRight, 'Вид сбоку')
+      : '') +
+    tool('labels', Tags, 'Подписи', labels) +
     tool('reset', Scan, 'Сбросить вид') +
-    tool('plus', Plus, 'Приблизить') +
+    '</div><div class="zoom-tools">' +
     tool('minus', Minus, 'Отдалить') +
+    tool('plus', Plus, 'Приблизить') +
+    tool(
+      'wide',
+      document.body.classList.contains('wide') ? Minimize : Maximize,
+      'Развернуть или свернуть область просмотра',
+    ) +
     '</div>';
-  get('#player').innerHTML = three
+  get('#player').innerHTML = editing
     ? `<div class="player row">${button('animate', factor ? 'Собрать' : 'Разобрать', 'sub')}<input type="range" min="0" max="100" aria-label="Разведение" value="${factor}" id="factor"><output>${factor} %</output></div>`
-    : '';
+    : '<div class="switch">' +
+      button('model', icon(Cuboid, 16) + '3D', three ? 'on' : '') +
+      button('photo', icon(Image, 16) + 'Фото', three ? '' : 'on') +
+      '</div>';
   [overview, editor, service][mode]();
   if (three) void load3D();
-  else drawPhoto();
+  else {
+    engine?.spin(false);
+    spin = false;
+    drawPhoto();
+  }
 }
 function choose(id: Id) {
   current = id;
@@ -375,6 +435,7 @@ function choose(id: Id) {
   zoom = 1;
   if (mode === 0) query = '';
   if (!rear(id)) isolated = false;
+  if (mode === 0 && !photoMode && ['controller', 'battery_pack'].includes(id)) solo = true;
   draw();
   if (mode === 0 && innerWidth <= 800) panel.scrollTop = 0;
 }
@@ -409,18 +470,59 @@ document.addEventListener('click', async (e) => {
   const [action, arg] = target.dataset.action!.split(':');
   if (action.startsWith('mode')) {
     mode = Number(action.at(-1));
-    if (mode === 1) isolated = rear(current);
+    solo = false;
+    photoMode = false;
+    spin = false;
+    engine?.spin(false);
+    if (mode === 1) {
+      isolated = rear(current);
+      if (!factor) factor = 75;
+    }
     if (mode === 0) activeGroup = parts[current].group;
     query = '';
     zoom = 1;
-    document.body.classList.remove('collapsed');
+    document.body.classList.remove('collapsed', 'wide');
     panel.scrollTop = 0;
     draw();
-    if (mode === 1) engine?.reset();
+
     return;
   }
   switch (action) {
+    case 'focus':
+      engine?.focus();
+      break;
+    case 'side':
+      engine?.side();
+      break;
+    case 'spin':
+      spin = !spin;
+      engine?.spin(spin);
+      target.classList.toggle('on', spin);
+      break;
+    case 'solo':
+      solo = !solo;
+      draw();
+      break;
+    case 'wide':
+      document.body.classList.toggle('wide');
+      draw();
+      requestAnimationFrame(() => engine?.reset());
+      break;
+    case 'fallback':
+      mode = 0;
+      photoMode = true;
+      solo = false;
+      draw();
+      break;
+    case 'photo':
+    case 'model':
+      photoMode = action === 'photo';
+      solo = false;
+      zoom = 1;
+      draw();
+      break;
     case 'part':
+      solo = false;
       choose(arg as Id);
       break;
     case 'group':
@@ -434,13 +536,17 @@ document.addEventListener('click', async (e) => {
       break;
     case 'reset':
       zoom = 1;
-      if (mode === 1) engine?.reset();
-      else drawPhoto();
+      if (!scene.hidden) {
+        engine?.reset();
+        spin = false;
+        engine?.spin(false);
+        get('[data-action=spin]')?.classList.remove('on');
+      } else drawPhoto();
       break;
     case 'plus':
     case 'minus': {
       const n = action === 'plus' ? 1.25 : 0.8;
-      if (mode === 1) engine?.zoom(1 / n);
+      if (!scene.hidden) engine?.zoom(1 / n);
       else {
         zoom = Math.min(3, Math.max(1, zoom * n));
         drawPhoto();
@@ -449,6 +555,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'all':
     case 'rear':
+      solo = false;
       isolated = action === 'rear';
       if (isolated && !rear(current)) current = 'rear_wheel';
       draw();
@@ -465,6 +572,7 @@ document.addEventListener('click', async (e) => {
       get('#player output').textContent = factor + ' %';
       document.querySelector<HTMLInputElement>('#factor')!.value = String(factor);
       target.textContent = factor ? 'Собрать' : 'Разобрать';
+      updateLink();
       updateScene(true);
       break;
     }
@@ -473,10 +581,18 @@ document.addEventListener('click', async (e) => {
         notice('3D-схема недоступна');
         break;
       }
+      if (target.hasAttribute('disabled')) break;
+      target.setAttribute('disabled', '');
       try {
-        download(await engine.exportGLB(), (isolated ? 'rear' : 'model') + '-preview.glb');
+        updateScene();
+        download(
+          await engine.exportGLB(),
+          (solo ? current : isolated ? 'rear' : 'model') + '-preview.glb',
+        );
       } catch {
         notice('Не удалось создать файл GLB.');
+      } finally {
+        target.removeAttribute('disabled');
       }
       break;
     case 'link':
@@ -496,7 +612,7 @@ document.addEventListener('click', async (e) => {
       report();
       break;
     case 'help':
-      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Выберите метку на фотографии или найдите деталь по названию. В режиме «Взрыв-схема» тяните модель для поворота, меняйте масштаб колесом или двумя пальцами. Нажмите на компонент, чтобы настроить его движение.</p>
+      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Двойной щелчок приближает деталь. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
  <p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
@@ -539,12 +655,34 @@ panel.addEventListener('change', (e) => {
     updateScene();
   }
 });
+get('#player').onchange = updateLink;
 get('#player').oninput = (e) => {
+  if ((e.target as HTMLElement).id !== 'factor') return;
   factor = Number((e.target as HTMLInputElement).value);
   get('#player output').textContent = factor + ' %';
   get('#player button').textContent = factor ? 'Собрать' : 'Разобрать';
   updateScene();
 };
+document.addEventListener('keydown', (e) => {
+  if (
+    dialog.open ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    /INPUT|TEXTAREA|SELECT/.test((e.target as Element).tagName)
+  )
+    return;
+  if (e.key === 'Escape') {
+    solo = false;
+    document.body.classList.remove('wide', 'collapsed');
+    spin = false;
+    engine?.spin(false);
+    draw();
+    engine?.reset();
+  }
+  if (e.code === 'KeyF') engine?.focus();
+  if (e.code === 'KeyR') engine?.reset();
+});
 get('#grip').onclick = () => document.body.classList.toggle('collapsed');
 new ResizeObserver(drawPhoto).observe(photo);
 document.fonts.ready.then(drawPhoto);

@@ -13,6 +13,7 @@ import {
 } from './catalog';
 import { parsePartHash, partHash } from './share-link';
 import { demoCatalog, type PartInfo } from './parts';
+import { parts as bladeParts, type Id as BladePartId } from './blade/parts';
 import {
   AUTO_ACCEPT_THRESHOLD,
   autoAcceptMapping,
@@ -1065,6 +1066,9 @@ const PART_GROUPS: { title: string; buttons: { label: string; partId: string }[]
       { label: 'Колесо', partId: 'rear_wheel' },
       { label: 'Крыло', partId: 'rear_fender' },
       { label: 'Аморт.', partId: 'rear_suspension' },
+      { label: 'Рычаг', partId: 'swingarm' },
+      { label: 'Диск', partId: 'rotor' },
+      { label: 'Гайка', partId: 'axle_nut' },
     ],
   },
 ];
@@ -1081,6 +1085,7 @@ function renderPartGroups(): void {
     const row = document.createElement('div');
     row.className = 'part-group-buttons';
     for (const b of group.buttons) {
+      if (['swingarm', 'rotor', 'axle_nut'].includes(b.partId) && !registered.has(b.partId)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'part-btn';
@@ -1386,7 +1391,7 @@ async function handleModelUpload(file: File): Promise<void> {
     if (recognized > 0) {
       setUploadStatus(`Готово: распознано деталей — ${recognized}`, 'ok');
       // частичное распознавание — открываем редактор для оставшихся мешей
-      if (recognized < viewer.getMeshList().length) showMappingPanel();
+      if (recognized < viewer.getMeshList().length && !isBladeModel()) showMappingPanel();
     } else {
       const meshCount = viewer.getMeshList().length;
       const names = viewer.getMeshNames().slice(0, 6).join(', ');
@@ -1827,6 +1832,16 @@ function renderEmptyState(): void {
   detailsView.appendChild(wrap);
 }
 
+function isBladeModel(): boolean {
+  const model = viewer.state.modelRoot;
+  if (!model) return false;
+  let blade = false;
+  model.traverse((node) => {
+    if (node.userData.drmModel === 'teverun-blade-gt-ii') blade = true;
+  });
+  return blade;
+}
+
 function renderDetails(partId: string | null): void {
   detailsView.textContent = '';
   if (!partId) {
@@ -1834,7 +1849,10 @@ function renderDetails(partId: string | null): void {
     return;
   }
 
-  const part = demoCatalog[partId];
+  const blade = isBladeModel() && Object.hasOwn(bladeParts, partId) ? bladeParts[partId as BladePartId] : undefined;
+  const part: PartInfo = blade
+    ? { id: partId, name: blade.name, description: 'Teverun Blade GT II · Визуальная модель', specs: blade.specs }
+    : demoCatalog[partId];
   if (!part) return;
 
   const title = document.createElement('h2');

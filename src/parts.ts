@@ -121,6 +121,9 @@ export function resolvePartFuzzy(catalog: PartsCatalog, meshName: string): PartI
  * для реальной модели. Ключи = имена деталей в Blender.
  */
 export const demoCatalog: PartsCatalog = {
+  swingarm: { id: 'swingarm', name: 'Рычаг подвески', description: 'Соединяет ось колеса с шарниром подвески.' },
+  rotor: { id: 'rotor', name: 'Тормозной диск', description: 'Рабочая поверхность дискового тормоза.' },
+  axle_nut: { id: 'axle_nut', name: 'Гайка оси', description: 'Фиксирует ось колеса на рычаге подвески.' },
   deck: {
     id: 'deck',
     name: 'Дека',

@@ -46,3 +46,23 @@ test('Blade GT II: задний узел и экспорт схемы', async ({
     expect.arrayContaining(['rear_wheel', 'front_wheel', 'battery_pack']),
   );
 });
+
+test('Blade GT II: вращаемый обзор, изоляция, фото и полный экран', async ({ page }) => {
+  await page.goto('./blade/');
+  const scene = page.locator('#scene canvas');
+  await expect(scene).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
+  await page.locator('[data-action="solo"]').click();
+  await expect(page.locator('#caption h1')).toHaveText('Заднее колесо');
+  await page.locator('[data-action="wide"]').click();
+  await expect(page.locator('aside')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('aside')).toBeVisible();
+  await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
+  await page.locator('[data-action="photo"]').click();
+  await expect(page.locator('#photo img')).toBeVisible();
+  await page.locator('#photo [data-action="part:front_wheel"]').click();
+  await page.locator('[data-action="model"]').click();
+  await expect(scene).toBeVisible();
+  await expect(page.locator('.card .heading')).toContainText('Переднее колесо');
+});

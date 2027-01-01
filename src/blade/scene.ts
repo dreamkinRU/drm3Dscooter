@@ -1,91 +1,185 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildModel } from './model';
-import { ids, parts, rear, normalMotion, type Id, type Settings } from './parts';
+import { studio } from './studio';
+import { labels } from './labels';
+import { ids, rear, normalMotion, type Id, type Settings } from './parts';
 
+const up = new T.Vector3(0, 1, 0);
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function createScene(host: HTMLElement, pick: (id: Id) => void) {
-  const { root, components } = buildModel();
+  const renderer = new T.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(33, 1, 0.005, 60);
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-  const pmrem = new T.PMREMGenerator(renderer),
-    room = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(room).texture;
-  room.dispose();
-  pmrem.dispose();
-  const key = new T.DirectionalLight(0xfff6ef, 1.55);
-  key.position.set(1, 3, 4);
-  scene.add(key, new T.HemisphereLight(0xdce9ff, 0xaabbd0, 0.83), root);
+    camera = new T.PerspectiveCamera(26, 1, 0.001, 80);
+  const floor = studio(renderer, scene);
+  const { root, components } = buildModel();
+  scene.add(root);
   const canvas = renderer.domElement;
   canvas.setAttribute(
     'aria-label',
-    'Интерактивная 3D-схема. Вращайте перетаскиванием, выбирайте детали нажатием.',
+    'Вращайте модель, выберите компонент. Двойное нажатие приближает деталь.',
   );
   host.append(canvas);
   const orbit = new OrbitControls(camera, canvas);
-  orbit.minDistance = 0.2;
-  orbit.maxDistance = 9;
-  const badge = document.createElement('span');
-  badge.className = 'label on focus3d';
-  host.append(badge);
-  let selectedId: Id = 'rear_wheel';
-  const anchors = ids.map((id) =>
-    new T.Box3()
-      .setFromObject(components[id].node)
-      .getCenter(new T.Vector3())
-      .sub(components[id].origin),
-  );
-  const render = () => {
-    if (!host.clientWidth) return;
+  orbit.minDistance = 0.048;
+  orbit.maxDistance = 12;
+  orbit.rotateSpeed = 0.75;
+  orbit.zoomSpeed = 0.84;
+  orbit.zoomToCursor = true;
+  const annotate = labels(host, pick, focus);
+  const bounds = Object.fromEntries(
+    ids.map((id) => {
+      const box = new T.Box3();
+      for (const mesh of components[id].node.children) box.union((mesh as T.Mesh).geometry.boundingBox!);
+      return [id, box];
+    }),
+  ) as Record<Id, T.Box3>;
+  let selected: Id = 'rear_wheel',
+    onlyRear = false,
+    solo = false,
+    editor = false,
+    auto = false;
+  let first = true,
+    manual = false,
+    turn = 0,
+    flight = 0,
+    frame = 0,
+    drawId = 0;
+  const factors = ids.map(() => 0);
+  function draw() {
+    drawId = 0;
+    if (!host.clientWidth || !host.clientHeight) return;
     renderer.render(scene, camera);
-    const position = components[selectedId].node
-      .localToWorld(anchors[ids.indexOf(selectedId)].clone())
-      .project(camera);
-    badge.hidden = Math.abs(position.x) > 1 || Math.abs(position.y) > 1 || Math.abs(position.z) > 1;
-    badge.style.left =
-      Math.max(
-        8,
-        Math.min(
-          host.clientWidth - badge.offsetWidth - 8,
-          ((position.x + 1) * host.clientWidth) / 2 - badge.offsetWidth / 2,
-        ),
-      ) + 'px';
-    badge.style.top =
-      Math.max(
-        68,
-        Math.min(
-          host.clientHeight - 85,
-          ((1 - position.y) * host.clientHeight) / 2 - Math.min(115, host.clientHeight * 0.2),
-        ),
-      ) + 'px';
-  };
-  orbit.addEventListener('change', render);
-  function size() {
-    if (!host.clientWidth) return;
-    camera.aspect = host.clientWidth / host.clientHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(host.clientWidth, host.clientHeight, false);
-    render();
+    annotate(selected, solo, onlyRear, editor, factors[ids.indexOf('rear_wheel')], (id) => {
+      const anchor = bounds[id].getCenter(new T.Vector3());
+      if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
+      if (id === 'handlebar') anchor.set(0, 0.024, 0);
+      if (id === 'rotor') anchor.y += 0.07;
+      if (id === 'deck') anchor.set(0, 0.055, 0);
+      if (id === 'front_wheel' || id === 'rear_wheel') anchor.set(0, 0, 0.047);
+      return components[id].node.localToWorld(anchor).project(camera);
+    });
   }
-  new ResizeObserver(size).observe(host);
-  let isolated = false;
+  function invalidate() {
+    if (!drawId) drawId = requestAnimationFrame(draw);
+  }
+  orbit.addEventListener('change', invalidate);
+  orbit.addEventListener('start', () => {
+    cancelAnimationFrame(flight);
+  });
+  canvas.addEventListener(
+    'wheel',
+    () => {
+      manual = true;
+    },
+    { passive: true },
+  );
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.buttons) manual = true;
+  });
+  const facing = () => camera.position.clone().sub(orbit.target).normalize();
+  function defaultDirection() {
+    return (onlyRear ? new T.Vector3(1, 0.32, 0.94) : new T.Vector3(0.69, 0.235, 1)).normalize();
+  }
+  // Fit transformed geometry into the area clear of the toolbars, keeping a stable orbit pivot.
+  function fit(direction: T.Vector3, focus = false, animate = false) {
+    if (!host.clientWidth || !host.clientHeight) return;
+    cancelAnimationFrame(flight);
+    const h = host.clientHeight,
+      w = host.clientWidth;
+    const right = up.clone().cross(direction).normalize(),
+      vertical = direction.clone().cross(right);
+    const horizontalMargin = w < 650 ? 34 : 82;
+    const top = w < 650 ? 56 : 30,
+      bottom = editor ? (w < 650 ? 56 : 94) : w < 650 ? 42 : 40;
+    const yScale =
+      Math.tan(T.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.32, 1 - (top + bottom) / h);
+    const xScale =
+      Math.tan(T.MathUtils.degToRad(camera.fov / 2)) *
+      camera.aspect *
+      Math.max(0.45, 1 - (horizontalMargin * 2) / w);
+    const box = new T.Box3();
+    const points: T.Vector3[] = [];
+    for (const id of ids) {
+      const { node } = components[id];
+      if (!node.visible || (focus && id !== selected)) continue;
+      node.updateMatrix();
+      for (const child of node.children) {
+        const mesh = child as T.Mesh;
+        const pos = mesh.geometry.attributes.position;
+        const stride = Math.max(1, Math.floor(pos.count / 480));
+        for (let i = 0; i < pos.count; i += stride) {
+          const v = new T.Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrix);
+          box.expandByPoint(v);
+          points.push(v);
+        }
+      }
+    }
+    const center = box.getCenter(new T.Vector3());
+    let distance = 0.08;
+    for (const p of points) {
+      p.sub(center);
+      distance = Math.max(
+        distance,
+        p.dot(direction) + Math.max(Math.abs(p.dot(right)) / xScale, Math.abs(p.dot(vertical)) / yScale),
+      );
+    }
+    distance *= focus ? 1.18 : 1.034;
+    const start = camera.position.clone(),
+      previous = orbit.target.clone(),
+      end = center.clone().addScaledVector(direction, distance);
+    const now = performance.now();
+    function move(t: number) {
+      const r = animate && !reduced() ? Math.min(1, Math.max(0, (t - now) / 370)) : 1;
+      const f = r * r * (3 - 2 * r);
+      orbit.target.lerpVectors(previous, center, f);
+      camera.position.lerpVectors(start, end, f);
+      orbit.update();
+      invalidate();
+      if (r < 1) flight = requestAnimationFrame(move);
+    }
+    move(now);
+  }
   function reset() {
-    size();
-    const center = isolated ? new T.Vector3(-0.5, 0.23, 0.12) : new T.Vector3(0, 0.68, 0);
-    const direction = isolated ? new T.Vector3(1, 0.32, 0.72) : new T.Vector3(0.69, 0.31, 1);
-    const distance = (isolated ? 1.39 : 3.26) * Math.max(1, 1 / camera.aspect);
-    camera.position.copy(center).addScaledVector(direction.normalize(), distance);
-    orbit.target.copy(center);
-    orbit.update();
-    render();
+    manual = false;
+    fit(defaultDirection());
   }
+  function resize() {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (!w || !h) return;
+    camera.aspect = w / h;
+    const offset = editor ? (w < 650 ? 0 : 32) : w < 650 ? -7 : 5;
+    camera.setViewOffset(w, h, w < 650 ? 18 : 0, offset, w, h);
+    renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio), Math.sqrt(3600000 / (w * h))));
+    renderer.setSize(w, h, false);
+    if (!first && !manual) fit(facing());
+    invalidate();
+  }
+  new ResizeObserver(resize).observe(host);
+  function focus() {
+    manual = true;
+    fit(facing(), true, true);
+  }
+
   const ray = new T.Raycaster();
-  let start = [0, 0];
-  canvas.addEventListener('pointerdown', (e) => (start = [e.clientX, e.clientY]));
+  const pointers = new Set<number>();
+  let start: T.Vector2 | undefined;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointers.add(e.pointerId);
+    start = pointers.size === 1 && e.button === 0 ? new T.Vector2(e.clientX, e.clientY) : undefined;
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    pointers.delete(e.pointerId);
+    start = undefined;
+  });
   canvas.addEventListener('pointerup', (e) => {
-    if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+    pointers.delete(e.pointerId);
+    if (!start || start.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 5) return;
     const b = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2),
@@ -94,62 +188,99 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     const hit = ray.intersectObjects(root.children.filter((c) => c.visible))[0];
     if (hit) pick(hit.object.parent!.name as Id);
   });
-  let frame = 0;
-  const factors = ids.map(() => 0);
+  canvas.ondblclick = focus;
+  let lastFactor = -1;
   function display(
-    selected: Id,
-    onlyRear: boolean,
+    id: Id,
+    rearOnly: boolean,
     factor: number,
     settings: Settings,
     animate = false,
+    editing = true,
+    alone = false,
   ) {
     cancelAnimationFrame(frame);
-    selectedId = selected;
-    badge.textContent = parts[selected].name;
-    const change = isolated !== onlyRear;
-    isolated = onlyRear;
-    if (change) reset();
+    const change =
+      first ||
+      onlyRear !== rearOnly ||
+      editor !== editing ||
+      solo !== alone ||
+      (alone && selected !== id);
+    const refit = change || (!manual && factor !== lastFactor);
+    lastFactor = factor;
+    selected = id;
+    onlyRear = rearOnly;
+    editor = editing;
+    solo = alone;
+
+    if (change) {
+      first = true;
+      resize();
+      first = false;
+      manual = false;
+    }
     const initial = [...factors],
       start = performance.now();
-    ids.forEach((id) => {
-      const node = components[id].node;
-      node.visible = !isolated || rear(id);
-      node.children.forEach((child) => {
-        const mat = (child as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>).material;
-        mat.emissive.setHex(id === selected ? 0x2d0b00 : 0);
-      });
-    });
+    if (first || change || refit) cancelAnimationFrame(flight);
+    ids.forEach((key) => (components[key].node.visible = solo ? key === id : !onlyRear || rear(key)));
+    const direction = change ? defaultDirection() : facing();
     function update(now: number) {
       let more = false;
-      ids.forEach((id, i) => {
-        const { node, origin, spread } = components[id];
-        const opts = settings[id] ?? normalMotion;
-        const t =
-          animate && !matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? Math.min(1, Math.max(0, (now - start) / opts.duration))
-            : 1;
+      ids.forEach((key, i) => {
+        const { node, origin, spread } = components[key];
+        const opts = settings[key] ?? normalMotion;
+        const t = animate && !reduced() ? T.MathUtils.clamp((now - start) / opts.duration, 0, 1) : 1;
         if (t < 1 && node.visible) more = true;
         const f = (factors[i] = T.MathUtils.lerp(initial[i], factor, t * t * (3 - 2 * t)));
         const v = spread.clone();
         if (opts.mode === 'vertical') v.set(0, (spread.y < 0 ? -1 : 1) * spread.length(), 0);
         if (opts.mode === 'radial')
           v.copy(origin)
-            .sub(isolated ? new T.Vector3(-0.502, 0.15, 0) : new T.Vector3(0, 0.55, 0))
+            .sub(onlyRear ? new T.Vector3(-0.532, 0.15, 0) : new T.Vector3(0, 0.55, 0))
             .setLength(spread.length());
-        v.applyAxisAngle(new T.Vector3(0, 1, 0), T.MathUtils.degToRad(opts.yaw));
+        v.applyAxisAngle(up, T.MathUtils.degToRad(opts.yaw));
         node.position.copy(origin).addScaledVector(v, (f * opts.strength) / 100);
         node.rotation.y = f * T.MathUtils.degToRad(opts.spin);
       });
-      render();
+      floor.visible = !onlyRear && !solo && factor === 0 && !more;
+      renderer.shadowMap.needsUpdate = true;
+      if (refit && !manual) fit(direction);
+      invalidate();
       if (more) frame = requestAnimationFrame(update);
     }
     update(start);
   }
-  reset();
+  function spin(enabled: boolean) {
+    cancelAnimationFrame(turn);
+    auto = enabled;
+    let last = performance.now();
+    function tick(now: number) {
+      if (!auto) return;
+      if (host.clientWidth && !document.hidden && !pointers.size) {
+        const delta = Math.min(0.05, (now - last) / 1000);
+        camera.position
+          .sub(orbit.target)
+          .applyAxisAngle(up, delta * 0.34)
+          .add(orbit.target);
+        orbit.update();
+      }
+      last = now;
+      turn = requestAnimationFrame(tick);
+    }
+    if (auto) tick(last);
+  }
   return {
     display,
     reset,
+    focus,
+    spin,
+    side() {
+      manual = false;
+      fit(new T.Vector3(0, 0, 1), false, true);
+    },
     zoom(n: number) {
+      manual = true;
+      cancelAnimationFrame(flight);
       const pos = camera.position.sub(orbit.target);
       pos
         .setLength(T.MathUtils.clamp(pos.length() * n, orbit.minDistance, orbit.maxDistance))
@@ -158,14 +289,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     },
     async exportGLB() {
       const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
-      const copy = root.clone();
-      copy.traverse((obj) => {
-        if (obj instanceof T.Mesh) {
-          obj.material = obj.material.clone();
-          obj.material.emissive.setHex(0);
-        }
-      });
-      const bytes = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
+      const bytes = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
       return new Blob([bytes as ArrayBuffer], { type: 'model/gltf-binary' });
     },
   };
