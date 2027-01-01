@@ -15,6 +15,7 @@ export default defineConfig({
   build: {
     sourcemap: true,
     rollupOptions: {
+      input: { viewer: 'index.html', blade: 'blade/index.html' },
       output: {
         // three + bvh — отдельным вендорным чанком; AR-модуль и так грузится лениво из viewer/ar.ts
         manualChunks: {

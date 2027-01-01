@@ -1,7 +1,7 @@
 {
   "name": "drm3dscooter",
   "private": true,
-  "version": "0.19.5",
+  "version": "0.20.0-rc.1",
   "type": "module",
   "description": "3D-вьюер электросамокатов: интерактивный показ моделей с описанием запчастей",
   "scripts": {
@@ -17,6 +17,8 @@
     "optimize:model:ktx2": "node scripts/optimize-model.mjs --ktx2"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.3",
+    "lucide": "^1.98.0",
     "three": "^0.180.0",
     "three-mesh-bvh": "^0.9.0"
   },

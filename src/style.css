@@ -2442,3 +2442,18 @@ dialog::backdrop {
     height: min(72vw, 300px);
   }
 }
+
+#topbar .topbar-brand {
+  background: #422817;
+  color: #ffab73;
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+@media (max-width: 470px) {
+  #topbar { gap: 4px; padding: 0 5px; }
+  #topbar .topbar-model, #topbar .topbar-spacer { display: none; }
+  #topbar .view-segment button { padding: 4px; font-size: 10px; }
+  #topbar .topbar-brand { font-size: 11px; }
+}
