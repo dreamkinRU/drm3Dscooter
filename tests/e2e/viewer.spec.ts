@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { buildGlb } from './glb-fixture';
 
 /** Ждёт, пока дефолтная модель загрузится и появится хотя бы один хотспот. */
@@ -489,9 +490,11 @@ test('дефолтно грузится реальная модель public/mod
   await expect(page.locator('.hotspot', { hasText: 'Переднее колесо' })).toHaveCount(1);
 });
 
-test('в шапке показана версия сборки (vX.Y.Z)', async ({ page }) => {
+test('в подвале показана точная версия сборки из package.json', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('app-version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  expect(version).toMatch(/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/);
+  await expect(page.getByTestId('app-version')).toHaveText(`v${version}`);
 });
 
 test('необработанная ошибка (unhandledrejection) показывается в статусе загрузки', async ({ page }) => {
