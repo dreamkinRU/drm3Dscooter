@@ -1,3 +1,4 @@
+import type { Background } from './background';
 import * as T from 'three';
 
 // A dark studio with strip lights. PMREM prefilters reflections for each finish.
@@ -55,7 +56,8 @@ export function studio(renderer: T.WebGLRenderer, scene: T.Scene) {
   renderer.shadowMap.needsUpdate = true;
   const rim = new T.DirectionalLight(0xbcd8ff, 2.25);
   rim.position.set(-1, 2, -3);
-  scene.add(key, key.target, rim, new T.HemisphereLight(0xfffaf0, 0xacc5e0, 0.46));
+  const hemisphere = new T.HemisphereLight(0xfffaf0, 0xacc5e0, 0.46);
+  scene.add(key, key.target, rim, hemisphere);
   // Contact shadows stay on the ground when the camera moves. Hide for exploded views.
   const floor = new T.Group();
   const c = document.createElement('canvas');
@@ -83,5 +85,22 @@ export function studio(renderer: T.WebGLRenderer, scene: T.Scene) {
     contact(x, 0.12, 0.08, 0.91);
   }
   scene.add(floor);
-  return floor;
+  const presets = {
+    studio: [1, 0.92, 0xfff1de, 2.1, 0xc5d7ff, 2.5, 0.36, 0],
+    pearl: [1.12, 1.24, 0xfaffff, 1.75, 0xfffcf4, 1.5, 0.74, 0.67],
+    night: [0.94, 0.74, 0xd7e9ff, 1.75, 0x9ecfff, 4.1, 0.22, -0.85],
+    sand: [1.04, 1.05, 0xffd5a5, 2.65, 0xffebce, 1.85, 0.44, 1.45],
+  };
+  function lighting(preset: Background) {
+    const [exposure, env, keyColor, k, rimColor, r, fill, angle] = presets[preset];
+    renderer.toneMappingExposure = exposure;
+    scene.environmentIntensity = env;
+    scene.environmentRotation.y = angle;
+    key.color.setHex(keyColor);
+    key.intensity = k;
+    rim.color.setHex(rimColor);
+    rim.intensity = r;
+    hemisphere.intensity = fill;
+  }
+  return { floor, lighting };
 }

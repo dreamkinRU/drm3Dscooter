@@ -2,7 +2,17 @@ import * as T from 'three';
 import { ids, parts, type Id } from './parts';
 
 const overview: Id[] = ['handlebar', 'front_light', 'stem', 'deck', 'front_wheel', 'rear_wheel'];
-const exploded: Id[] = ['rear_wheel', 'rear_fender', 'rotor', 'swingarm', 'rear_suspension', 'axle_nut'];
+const exploded: Id[] = [
+  'rear_wheel',
+  'tail_lamp',
+  'footrest',
+  'rear_fender',
+  'rotor',
+  'swingarm',
+  'rear_suspension',
+  'rear_drive_arm',
+  'axle_nut',
+];
 const placements: Partial<Record<Id, [number, number]>> = {
   handlebar: [-1, 52],
   stem: [1, -52],
@@ -11,8 +21,11 @@ const placements: Partial<Record<Id, [number, number]>> = {
   rear_wheel: [-1, -85],
   deck: [-1, -118],
   rear_fender: [-1, -72],
-  rotor: [-1, -126],
-  swingarm: [-1, -92],
+  footrest: [-1, -40],
+  tail_lamp: [1, -30],
+  rotor: [1, -126],
+  rear_drive_arm: [-1, -80],
+  swingarm: [1, -92],
   rear_suspension: [1, -68],
   axle_nut: [1, 44],
 };
@@ -73,7 +86,7 @@ export function labels(host: HTMLElement, pick: (id: Id) => void, focus: () => v
         limit = w - bw - (w < 650 ? 54 : 15);
       let [direction, dy] = placements[id] ?? [x < w / 2 ? -1 : 1, -70];
       if (rear && id === 'rear_wheel') {
-        direction = spread > 0.3 ? 1 : -1;
+        direction = spread > 0.3 ? -1 : 1;
         dy = spread > 0.3 ? 70 : -80;
       }
       if (compact) {

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cap, steel, trim } from './surfaces';
+import { cap, steel, trim, orange } from './surfaces';
 
 export type P = [number, number, number];
 type Material = T.MeshStandardMaterial;
@@ -71,6 +71,13 @@ export class Assembly {
       const mesh = child as T.Mesh<T.BufferGeometry, Material>;
       mesh.updateMatrix();
       const g = mesh.geometry.applyMatrix4(mesh.matrix);
+      if (mesh.material === orange) {
+        const { position: p, uv } = g.attributes;
+        for (let i = 0; i < p.count; i++) {
+          const z = p.getZ(i);
+          uv.setXY(i, (p.getX(i) + 0.58 * z) / 68, (p.getY(i) + 0.73 * z) / 68);
+        }
+      }
       if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
       const batch = byMaterial.get(mesh.material) ?? [];
       batch.push(g);

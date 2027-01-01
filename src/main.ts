@@ -1050,6 +1050,8 @@ const PART_GROUPS: { title: string; buttons: { label: string; partId: string }[]
       { label: 'Колесо', partId: 'front_wheel' },
       { label: 'Крыло', partId: 'front_fender' },
       { label: 'Аморт.', partId: 'front_suspension' },
+      { label: 'Рычаг', partId: 'front_arm' },
+      { label: 'С кабелем', partId: 'front_drive_arm' },
     ],
   },
   {
@@ -1066,7 +1068,10 @@ const PART_GROUPS: { title: string; buttons: { label: string; partId: string }[]
       { label: 'Колесо', partId: 'rear_wheel' },
       { label: 'Крыло', partId: 'rear_fender' },
       { label: 'Аморт.', partId: 'rear_suspension' },
+      { label: 'Площадка', partId: 'footrest' },
+      { label: 'Фонарь', partId: 'tail_lamp' },
       { label: 'Рычаг', partId: 'swingarm' },
+      { label: 'С кабелем', partId: 'rear_drive_arm' },
       { label: 'Диск', partId: 'rotor' },
       { label: 'Гайка', partId: 'axle_nut' },
     ],
@@ -1085,7 +1090,7 @@ function renderPartGroups(): void {
     const row = document.createElement('div');
     row.className = 'part-group-buttons';
     for (const b of group.buttons) {
-      if (['swingarm', 'rotor', 'axle_nut'].includes(b.partId) && !registered.has(b.partId)) continue;
+      if (['footrest', 'tail_lamp', 'swingarm', 'rotor', 'axle_nut', 'rear_drive_arm', 'front_arm', 'front_drive_arm'].includes(b.partId) && !registered.has(b.partId)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'part-btn';

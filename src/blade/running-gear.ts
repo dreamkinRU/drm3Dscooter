@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Assembly, pi, tau, type P } from './geometry';
-import { brushedDisc, paint, trim, soft, cap, orange, steel, satin, gold } from './surfaces';
+import { finish, brushedDisc, paint, trim, soft, cap, orange, steel, satin, gold } from './surfaces';
 
 export function wheel(a: Assembly, rubber: T.MeshStandardMaterial) {
   // Rounded shoulders, reinforced sidewall and recessed rim. Profile is sampled from one bead to the other.
@@ -101,65 +101,168 @@ export function rotor(a: Assembly, z: number) {
     uv.setXY(i, 0.5 + position.getX(i) / 161, 0.5 + position.getY(i) / 161);
   for (let i = 0; i < 4; i++) a.ring(0, 0, z + 1.1, 65 + 3 * i, 0.105, satin, 112);
 }
-export function arm(a: Assembly, d: number, z: number) {
+function conduit(a: Assembly, hose: P[], radius: number, turns: number) {
+  a.pipe(hose, radius, soft, 42);
+  const curve = new T.CatmullRomCurve3(hose.map((p) => new T.Vector3(...p)));
+  for (let i = 0; i < turns; i++) {
+    const t = (i + 0.5) / turns;
+    const ring = a.mesh(new T.TorusGeometry(radius, 0.68, 5, 12), trim);
+    ring.position.copy(curve.getPointAt(t));
+    ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), curve.getTangentAt(t));
+  }
+}
+
+export function arm(a: Assembly, d: number, brake: boolean) {
+  // Flared pivot, hollow centre and tapered webs of the cast arm.
   const shape = new T.Shape();
   shape.moveTo(-12 * d, -1);
   shape.quadraticCurveTo(-11 * d, 15, 12 * d, 21);
   shape.bezierCurveTo(58 * d, 36, 68 * d, 91, 178 * d, 82);
   shape.quadraticCurveTo(197 * d, 79, 187 * d, 58);
-  shape.lineTo(152 * d, 21);
-  shape.quadraticCurveTo(145 * d, 15, 127 * d, 16);
+  shape.lineTo(156 * d, 18);
+  shape.quadraticCurveTo(147 * d, 9, 127 * d, 14);
   shape.lineTo(10 * d, -9);
   shape.quadraticCurveTo(-7 * d, -16, -12 * d, -1);
   const cut = new T.Path();
-  cut.moveTo(55 * d, 16);
-  cut.bezierCurveTo(37 * d, 18, 70 * d, 58, 124 * d, 62);
-  cut.bezierCurveTo(147 * d, 62, 121 * d, 26, 105 * d, 23);
-  cut.lineTo(55 * d, 16);
+  cut.moveTo(48 * d, 13);
+  cut.bezierCurveTo(36 * d, 17, 69 * d, 54, 118 * d, 63);
+  cut.bezierCurveTo(145 * d, 67, 117 * d, 28, 106 * d, 24);
+  cut.lineTo(48 * d, 13);
   shape.holes.push(cut);
-  a.plate(shape, z, 13, orange, 3.8, 12);
-  a.disc(0, 0, z, 15, 25, orange);
-  a.disc(d * 173, 68, z, 15.5, 26, orange);
-  a.bolt(173 * d, 68, z + 13, 9);
-  a.disc(0, 0, z + 12, 12, 4, cap);
-  a.disc(0, 0, z + 14, 11, 3, steel);
-  a.disc(0, 0, z + 16, 8.5, 2, cap);
-  a.ring(0, 0, z + 17, 8.8, 0.85, satin, 32);
-  // Hydraulic caliper, bridge and hose fitting.
-  a.box([51, 34, 32], [44 * d, 55, z - 17], trim, 8).rotation.z = -d * 0.78;
-  a.disc(49 * d, 53, z, 13, 10, paint);
-  a.box([62, 17, 9], [40 * d, 49, z + 1], orange, 5).rotation.z = d * 0.72;
+  a.plate(shape, 0, 13, orange, 3.8, 12);
+  const rib = new T.Shape();
+  rib.moveTo(20 * d, 21);
+  rib.bezierCurveTo(66 * d, 41, 83 * d, 87, 172 * d, 78);
+  rib.lineTo(161 * d, 72);
+  rib.bezierCurveTo(94 * d, 76, 66 * d, 36, 20 * d, 21);
+  a.plate(rib, 10, 2, orange, 1.2);
+  a.disc(0, 0, 0, 15, 25, orange);
+  for (const [x, y, r] of [
+    [173, 68, 15.5],
+    [150, 54, 12],
+  ]) {
+    a.disc(x * d, y, 0, r, 26, orange);
+    a.disc(x * d, y, -20, r - 2, 14, cap);
+    a.ring(x * d, y, 13, r - 2.2, 0.65, paint, 36);
+    a.bolt(x * d, y, 13, r * 0.57);
+    a.ring(x * d, y, 14.8, r * 0.56, 0.35, satin, 32);
+    a.disc(x * d, y, -26, 10, 4, gold);
+  }
+  a.disc(0, 0, 12, 12, 4, cap);
+  a.disc(0, 0, 14, 11, 3, steel);
+  a.disc(0, 0, 16, 8.5, 2, cap);
+  a.ring(0, 0, 17, 8.8, 0.85, satin, 32);
+  if (!brake) {
+    // Cable exits the hollow axle on the non-disc side.
+    a.disc(0, 0, 38, 6.4, 6, soft);
+    conduit(
+      a,
+      [
+        [0, 0, 40],
+        [4, 2, 49],
+        [22, 9, 47],
+        [42, 12, 24],
+        [68, 14, 16],
+        [123, 27, 17],
+        [165, 34, 11],
+        [193, 55, 4],
+      ],
+      4.1,
+      54,
+    );
+    for (const [x, y] of [
+      [68, 14],
+      [123, 27],
+    ]) {
+      a.box([8, 17, 7], [x, y, 19], trim, 2).rotation.z = 0.22;
+      a.bolt(x + 1.3, y - 6, 23, 2, 1, satin);
+    }
+    a.tube([190, 52, 4], [199, 61, 1], 6.6, trim);
+    a.pipe(
+      [
+        [157, 32, 14],
+        [175, 48, 20],
+        [181, 78, 27],
+        [170, 103, 23],
+        [177, 111, 19],
+      ],
+      3.5,
+      trim,
+    );
+    a.tube([181, 77, 27], [178, 91, 26], 5.4, soft);
+    a.tube([174, 107, 20], [186, 113, 18], 6, cap);
+    return;
+  }
+  // Opposed pistons and pad slot either side of the rotor.
+  for (const s of [-1, 1]) {
+    const z = -20 + s * 9.5;
+    a.box([48, 29, 13], [46 * d, 56, z], paint, 6).rotation.z = -d * 0.71;
+    a.box([33, 7, 2], [44 * d, 52, -20 + s * 2.7], cap, 1).rotation.z = -d * 0.71;
+    a.disc(48 * d, 54, z + s * 6, 11.4, 4, trim);
+    a.ring(48 * d, 54, z + s * 8, 9.5, 0.6, cap, 36);
+  }
+  a.box([45, 10, 31], [55 * d, 68, -20], trim, 3).rotation.z = -d * 0.71;
+  a.box([62, 16, 9], [40 * d, 49, 1], orange, 4).rotation.z = d * 0.72;
   for (const [x, y] of [
     [21, 34],
     [59, 65],
   ])
-    a.bolt(x * d, y, z + 6, 4.2, 1, cap);
-  a.tube([129 * d, 54, z], [129 * d, 54, z - 78], 8, paint);
-  a.disc(129 * d, 54, z, 12, 23, orange);
-  a.bolt(129 * d, 54, z + 12, 6);
-  a.tube([173 * d, 68, z], [173 * d, 68, z - 22], 11, paint);
-  a.tube([58 * d, 65, z - 8], [72 * d, 76, z - 7], 4.7, steel);
-  const hose: P[] = [
-    [70 * d, 75, z - 7],
-    [113 * d, 94, z - 6],
-    [162 * d, 104, z - 3],
-    [200 * d, 114, z + 16],
-  ];
-  a.pipe(hose, 3.5, soft);
-  const curve = new T.CatmullRomCurve3(hose.map((p) => new T.Vector3(...p)));
-  for (let i = 0; i < 37; i++) {
-    const t = i / 37;
-    const ring = a.mesh(new T.TorusGeometry(3.55, 0.65, 5, 12), trim);
-    ring.position.copy(curve.getPointAt(t));
-    ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), curve.getTangentAt(t));
+    a.bolt(x * d, y, 6, 4.2, 1, cap);
+  for (const [x, y] of [
+    [41, 75],
+    [66, 51],
+  ])
+    a.bolt(x * d, y, -4, 2.4, 1, satin);
+  a.tube([54 * d, 71, -11], [74 * d, 85, -9], 4.7, steel, 6);
+  a.tube([66 * d, 79, -10], [78 * d, 87, -9], 5.3, satin, 6);
+  if (a.group.name === 'front_arm') {
+    a.tube([-74, 85, -9], [-75, 100, -9], 4.6, steel, 6);
+    return;
   }
+  a.tube([175 * d, 107, 23], [188 * d, 110, 24], 6.1, cap);
+  a.tube([179 * d, 108, 23], [184 * d, 109, 24], 6.6, trim);
+  conduit(
+    a,
+    [
+      [75 * d, 85, -9],
+      [116 * d, 96, 7],
+      [155 * d, 102, 18],
+      [178 * d, 108, 24],
+    ],
+    3.9,
+    32,
+  );
 }
 export function shock(a: Assembly) {
+  // Cross-shaft through both lower pivot bearings. Upper eye seats in a clevis.
+  a.disc(0, -57, 0, 7.8, 148, steel);
+  a.disc(0, 57, 0, 7, 88, satin);
+  a.box([24, 12, 116], [0, -58, 0], orange, 5);
+  for (const s of [-1, 1]) {
+    a.box([45, 9, 47], [0, -59, s * 42], orange, 4);
+    a.box([8, 15, 51], [0, -59, s * 42], orange, 3);
+  }
+  a.box([8, 15, 114], [0, -58, 0], orange, 3);
+  for (const side of [-1, 1]) {
+    a.disc(0, -57, 34 * side, 10, 28, orange);
+    a.disc(0, -57, 55 * side, 11, 8, gold);
+    a.bolt(0, 57, 44 * side, 6, side);
+    a.disc(0, -57, 46 * side, 11, 4, satin);
+    a.disc(0, 57, 26 * side, 14, 9, trim);
+    a.box([26, 23, 9], [0, 67, side * 26], paint, 3);
+    a.bolt(0, 57, 31 * side, 6, side);
+  }
+  a.box([34, 9, 64], [0, 78, 0], trim, 2);
+  for (let i = 0; i < 5; i++) a.tube([0, 17 + i * 3, 0], [0, 18 + i * 3, 0], 11, satin, 36);
+  for (let i = 0; i < 16; i++) {
+    const u = (tau * i) / 16;
+    a.box([3, 5, 4], [Math.sin(u) * 26, 40, Math.cos(u) * 26], cap, 0.7).rotation.y = u;
+  }
   a.tube([0, -57, 0], [0, 57, 0], 10, steel);
   a.tube([0, -55, 0], [0, 12, 0], 15, cap);
   for (const s of [-1, 1]) {
     a.disc(0, s * 57, 0, 12, 40, paint);
-    a.bolt(0, s * 57, 20, 6);
+
     a.tube([0, 42 * s, 0], [0, 49 * s, 0], 22, cap);
     a.tube([0, 38 * s, 0], [0, 42 * s, 0], 27, paint);
     a.tube([0, 36 * s, 0], [0, 38 * s, 0], 25, satin);
@@ -169,7 +272,8 @@ export function shock(a: Assembly) {
     -36 + i * 0.5,
     22 * Math.sin((i * pi) / 12),
   ]);
-  a.pipe(pts, 4.4, paint, 144);
+  const spring = finish('Gloss black spring', 0x1d1b1a, 0.64, 0.186);
+  a.pipe(pts, 5.2, spring, 184);
 }
 export function fender(a: Assembly, d: number) {
   // Crown and side flanges share a swept, closed cross-section.
@@ -199,7 +303,7 @@ export function fender(a: Assembly, d: number) {
   for (let i = 0; i <= 48; i++)
     profile.forEach(([z, r], j) => {
       const t = i / 48;
-      const angle = (t - 0.5) * 1.62 - 0.28;
+      const angle = (t - 0.5) * 1.62 - (d > 0 ? 0.46 : 0.28);
       coords.push(Math.sin(angle) * r * d, Math.cos(angle) * r, z);
       uv.push(t, j / count);
       if (j && i) {
@@ -227,10 +331,16 @@ export function fender(a: Assembly, d: number) {
   }
   for (const s of [-1, 1]) {
     const line: P[] = Array.from({ length: 30 }, (_, i) => {
-      const t = (i / 29 - 0.5) * 1.62 - 0.28;
+      const t = (i / 29 - 0.5) * 1.62 - (d > 0 ? 0.46 : 0.28);
       return [Math.sin(t) * 163 * d, Math.cos(t) * 163, 21 * s];
     });
     a.pipe(line, 1.4, cap, 36);
+    a.pipe(
+      line.map(([x, y, z]) => [x, y, z * 0.42]),
+      0.8,
+      paint,
+      36,
+    );
   }
   for (const s of [-1, 1]) {
     const bracket = new T.Shape();
@@ -247,7 +357,8 @@ export function fender(a: Assembly, d: number) {
     const b = a.plate(bracket, 0, 4, paint, 1.2);
     b.rotation.x = -s * 0.252;
     b.position.z = s * 94;
-    for (const x of [-14, 0]) a.bolt(d * x, 146, 59 * s, 3.3, s);
+    a.box([31, 14, 10], [-8 * d, 147, 54 * s], trim, 3);
+    for (const x of [-15, 0]) a.bolt(d * x, 146, 59 * s, 3.3, s);
   }
 }
 export function nut(a: Assembly, z = 0) {

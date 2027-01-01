@@ -1,3 +1,5 @@
+import { collar, steeringDamper } from './steering';
+import { brakeLight, footrest, rebound } from './tail';
 import * as T from 'three';
 import { ids, type Id } from './parts';
 import { Assembly, outline, pi, v, type P } from './geometry';
@@ -11,6 +13,8 @@ import {
   satin,
   glass,
   tail,
+  deckLogo,
+  powderCoat,
   white,
   blue,
   tyre,
@@ -21,11 +25,13 @@ import { wheel, fender, arm, shock, rotor, nut } from './running-gear';
 
 // Visual reconstruction from reference photos. These dimensions are not service data.
 export function buildModel() {
+  powderCoat();
   const root = new T.Group();
   root.name = 'Blade GT II';
   root.userData.drmModel = 'teverun-blade-gt-ii';
   const components = {} as Record<Id, { node: T.Group; origin: T.Vector3; spread: T.Vector3 }>;
   const batches: Assembly[] = [];
+  const adjusters: { parent: T.Group; meshes: T.Object3D[] }[] = [];
   function part(id: Id, origin: P, spread: P) {
     const a = new Assembly(),
       node = a.group;
@@ -42,29 +48,61 @@ export function buildModel() {
   for (const s of [-1, 1]) {
     const front = s > 0,
       x = s * 532;
-    const rim = part(front ? 'front_wheel' : 'rear_wheel', [x, 140, 0], [s * 55, 0, -94]);
+    const rim = part(front ? 'front_wheel' : 'rear_wheel', [x, 140, 0], [s * 32, 0, -s * 102]);
     wheel(rim, rubber);
     const shield = part(front ? 'front_fender' : 'rear_fender', [x, 140, 0], [0, 212, 0]);
     fender(shield, -s);
     const spring = part(
       front ? 'front_suspension' : 'rear_suspension',
-      [x - s * 129, 251, 0],
-      [-s * 28, 75, -176],
+      [x - s * 150, 251, 0],
+      [-s * 32, 90, 245],
     );
     shock(spring);
+    const knob = new Assembly();
+    rebound(knob);
+    for (const mesh of knob.group.children) {
+      mesh.position.x *= 1.17;
+      mesh.position.y -= front ? 9 : 4;
+      mesh.scale.multiplyScalar(1.16);
+      if (front) {
+        const up = new T.Vector3(0, 1, 0);
+        mesh.position.applyAxisAngle(up, 2.74);
+        mesh.rotateOnWorldAxis(up, 2.74);
+      }
+    }
+    knob.finish();
+    const meshes = [...knob.group.children];
+    meshes.forEach((m) => (m.name = spring.group.name));
+    adjusters.push({ parent: spring.group, meshes });
+    // Opposite disc sides at the two axles. Build in right-handed local coordinates
+    // and turn the rear assembly around Y so normals and lettering stay correct.
+    const brake = part(front ? 'front_arm' : 'swingarm', [x, 140, s * 76], [0, -38, s * 445]);
+    const drive = part(
+      front ? 'front_drive_arm' : 'rear_drive_arm',
+      [x, 140, -s * 76],
+      [0, -54, -s * 375],
+    );
+    arm(brake, -1, true);
+    arm(drive, 1, false);
+    nut(drive, 22);
+    function reverse(a: Assembly) {
+      for (const mesh of a.group.children) {
+        mesh.position.applyAxisAngle(new T.Vector3(0, 1, 0), pi);
+        mesh.rotateOnWorldAxis(new T.Vector3(0, 1, 0), pi);
+      }
+    }
     if (front) {
       rotor(rim, 56);
-      const start = spring.group.children.length;
-      arm(spring, -1, 76);
-      nut(spring, 98);
-      for (const obj of spring.group.children.slice(start)) {
-        obj.position.x += 129;
-        obj.position.y -= 111;
-      }
+      nut(brake, 22);
+      reverse(drive);
     } else {
-      arm(part('swingarm', [x, 140, 76], [0, -38, 445]), 1, 0);
-      rotor(part('rotor', [x, 140, 56], [0, 0, 159]), 0);
-      nut(part('axle_nut', [x, 140, 98], [0, -43, 586]));
+      reverse(brake);
+      const disc = part('rotor', [x, 140, -56], [0, 0, -159]);
+      const fastener = part('axle_nut', [x, 140, -98], [0, -43, -586]);
+      rotor(disc, 0);
+      nut(fastener);
+      reverse(disc);
+      reverse(fastener);
     }
   }
   const deck = part('deck', [0, 212, 0], [0, 42, 0]);
@@ -76,11 +114,11 @@ export function buildModel() {
   mat.normalScale.set(0.5, 0.5);
   const pad = deck.mesh(new T.PlaneGeometry(679, 213), mat, [0, 54.7, 0]);
   pad.rotation.x = -pi / 2;
-  const nameplate = deck.mesh(new T.PlaneGeometry(296, 41), branding, [0, 55, 0]);
-  nameplate.rotation.x = -pi / 2;
+  const nameplate = deck.mesh(new T.PlaneGeometry(228, 47), deckLogo(), [0, 55, 0]);
+  nameplate.rotation.set(-pi / 2, 0, pi);
   for (const s of [-1, 1]) {
     deck.box([684, 7, 5], [0, 12, 113 * s], trim);
-    deck.box([647, 2, 5], [0, 12, 115 * s], satin);
+    for (const d of [-1, 1]) deck.box([161, 2, 5], [193 * d, 12, 115 * s], satin);
     deck.box([680, 3, 3], [0, -28, 113 * s], cap);
     const name = deck.mesh(new T.PlaneGeometry(191, 20), branding, [0, 11, 118 * s]);
     name.rotation.y = s < 0 ? pi : 0;
@@ -107,34 +145,24 @@ export function buildModel() {
       deck.bolt(270 * d, 14, s * 125, 6, s);
       deck.bolt(345 * d, -27, s * 119, 4, s);
       deck.disc(330 * d, 17, s * 122, 12, 6, cap);
-      deck.disc(330 * d, 17, s * 126, 8, 2, d > 0 ? orange : tail);
+      deck.disc(330 * d, 17, s * 126, 8, 2, orange);
+      deck.ring(330 * d, 17, 126 * s, 8.5, 0.8, steel, 28);
+      deck.disc(352 * d, 26, 97 * s, 7.4, 11, trim);
       deck.box([45, 73, 180], [337 * d, -1, 0], trim, 5);
       for (let i = 0; i < 5; i++) {
         const x = (i * 68 + 32) * d;
         deck.tube([x, 54, 104 * s], [x, 56, 104 * s], 3.7, steel, 6);
       }
     }
-    const brace = outline([
-      [-426, 121],
-      [-401, 126],
-      [-314, 67],
-      [-305, 48],
-      [-371, 44],
-      [-375, -4],
-      [-405, -4],
-      [-406, 88],
-    ]);
-    deck.plate(brace, 44 * s, 13, paint, 3);
-    deck.bolt(-393, 76, 53 * s, 5, s);
   }
-  deck.box([150, 18, 142], [-378, 99, 0], trim, 5).rotation.z = -0.49;
-  for (let i = 0; i < 9; i++) deck.box([5, 4, 125], [-329 - i * 12, 84 + i * 6.4, 0], soft);
-  deck.box([49, 20, 145], [-455, 133, 0], cap, 5);
-  deck.box([17, 32, 89], [-450, 110, 0], tail, 6);
-  deck.box([74, 20, 93], [-397, 96, 0], paint);
-  deck.box([39, 29, 25], [-121, -46, -80], trim);
-  deck.tube([-121, -53, -80], [-199, -204, -157], 9, paint);
-  deck.box([60, 9, 34], [-203, -207, -157], trim);
+  footrest(part('footrest', [-385, 331, 0], [112, 254, 175]));
+  brakeLight(part('tail_lamp', [-409, 331, 0], [-83, 168, -210]));
+  deck.box([39, 29, 25], [-256, -46, -85], trim);
+  deck.tube([-256, -53, -85], [-308, -204, -157], 9, paint);
+  deck.box([60, 9, 34], [-308, -207, -157], trim);
+  deck.bolt(-256, -53, -99, 5, -1);
+  deck.tube([-266, -80, -98], [-280, -122, -119], 12, trim, 16, 10);
+  deck.box([53, 5, 29], [-308, -210, -157], soft);
   const battery = part('battery_pack', [-61, 212, 0], [0, -212, 0]);
   battery.box([493, 76, 188], [0, 0, 0], blue, 12);
   for (const s of [-1, 1]) {
@@ -180,22 +208,15 @@ export function buildModel() {
     const stripe = stem.mesh(new T.PlaneGeometry(310, 23), branding, [15, 45, 31.4 * s]);
     stripe.rotation.z = -pi / 2 + 0.152;
     if (s === -1) stripe.rotateY(pi);
-    stem.box([14, 57, 8], [77, -356, 42 * s], orange, 3).rotation.z = 0.15;
-    stem.bolt(62, -299, 36 * s, 5, s);
+
+    stem.bolt(88, -298, 36 * s, 4, s);
     stem.bolt(-46, 419, 29 * s, 5, s);
   }
   stem.box([25, 94, 34], [97, -263, 0], orange, 6).rotation.z = 0.152;
   stem.box([17, 39, 39], [102, -212, 0], trim, 6).rotation.z = 0.152;
-  stem.box([24, 32, 40], [110, -315, 0], satin, 5);
-  stem.tube([-76, -425, 91], [115, -378, 91], 6, steel);
-  stem.tube([-54, -420, 91], [54, -393, 91], 13, cap);
-  for (const [x, y] of [
-    [-75, -425],
-    [55, -393],
-  ]) {
-    stem.disc(x, y, 78, 12, 29, orange);
-    stem.bolt(x, y, 96, 6);
-  }
+  stem.box([23, 24, 35], [102, -317, 0], cap, 4);
+  collar(stem);
+  steeringDamper(part('damper', [373, 365, 86], [65, 45, 265]));
   const bar = part('handlebar', [299, 1224, 0], [0, 154, 0]);
   bar.box([47, 52, 75], [0, 2, 0], paint, 6);
   bar.tube([0, 0, -60], [0, 0, 60], 15, cap);
@@ -243,18 +264,39 @@ export function buildModel() {
       band.position.copy(conduit.getPointAt(t));
       band.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), conduit.getTangentAt(t));
     }
-    stem.pipe(
-      [
-        [-19, 329, 20 * s],
-        [5, 193, 25 * s],
-        [34, 0, 21 * s],
-        [64, -233, 33 * s],
-        [17, -391, 59 * s],
-        [93, -462, 73 * s],
-      ],
-      4,
-      trim,
-    );
+    const loom: P[] = [
+      [-19, 329, 20 * s],
+      [5, 193, 25 * s],
+      [34, 0, 21 * s],
+      [31, -225, 43 * s],
+      [8, -333, 61 * s],
+      [-6, -394, 62 * s],
+      [16, -448, 89 * s],
+      [-1, -500, 99 * s],
+    ];
+    stem.pipe(loom, 5.3, trim, 60);
+    const sheath = new T.CatmullRomCurve3(loom.map(v));
+    for (let i = 0; i < 58; i++) {
+      const t = 0.67 + (0.33 * i) / 58;
+      const rib = stem.mesh(new T.TorusGeometry(5.2, 1.08, 5, 12), cap);
+      rib.position.copy(sheath.getPointAt(t));
+      rib.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), sheath.getTangentAt(t));
+    }
+  }
+  const brakeLine: P[] = [
+    [32, -209, 45],
+    [8, -279, 68],
+    [30, -336, 75],
+    [58, -387, 64],
+    [98, -468, 68],
+    [105, -510, 67],
+  ];
+  stem.pipe(brakeLine, 4, trim, 64);
+  const coil = new T.CatmullRomCurve3(brakeLine.map(v));
+  for (let i = 0; i < 72; i++) {
+    const rib = stem.mesh(new T.TorusGeometry(4.1, 1.3, 6, 12), cap);
+    rib.position.copy(coil.getPointAt(i / 72));
+    rib.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), coil.getTangentAt(i / 72));
   }
   bar.tube([0, 5, 0], [-4, 39, 0], 16, paint);
   bar.box([80, 21, 103], [-2, 33, 0], trim, 7).rotation.z = 0.3;
@@ -274,5 +316,13 @@ export function buildModel() {
   }
   batches.forEach((b) => b.finish());
   for (const id of ids) if (!components[id]) throw new Error(id);
-  return { root, components };
+  function setKit(adjustable: boolean) {
+    root.userData.suspension = adjustable ? 'rebound' : 'standard';
+    for (const { parent, meshes } of adjusters) {
+      if (adjustable) parent.add(...meshes);
+      else parent.remove(...meshes);
+    }
+  }
+  setKit(false);
+  return { root, components, setKit };
 }

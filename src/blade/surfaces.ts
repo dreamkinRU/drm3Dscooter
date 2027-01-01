@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-function finish(name: string, color: number, metalness: number, roughness: number) {
+export function finish(name: string, color: number, metalness: number, roughness: number) {
   const m = new T.MeshStandardMaterial({ color, metalness, roughness });
   m.name = name;
   return m;
@@ -19,13 +19,13 @@ export const paint = finish('Anodized graphite', 0x303138, 0.66, 0.31),
   blue = finish('Cell wrap', 0x206192, 0.08, 0.42);
 white.emissive.setHex(0xd0e3ff);
 tail.emissive.setHex(0x550000);
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c.getContext('2d')!;
 }
-function map(ctx: CanvasRenderingContext2D, srgb = false) {
+export function map(ctx: CanvasRenderingContext2D, srgb = false) {
   const tex = new T.CanvasTexture(ctx.canvas);
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.anisotropy = 8;
@@ -44,7 +44,7 @@ export function decal(text: string) {
   return mat;
 }
 // The surface maps use the same path for the rubber colour and the sloped groove walls.
-function relief(ctx: CanvasRenderingContext2D, base: number, noise: number) {
+export function relief(ctx: CanvasRenderingContext2D, base: number, noise: number) {
   const { width: w, height: h } = ctx.canvas;
   const data = ctx.getImageData(0, 0, w, h);
   const normal = canvas(w, h),
@@ -114,33 +114,132 @@ export function tyre() {
     }
   for (const side of [-1, 1]) {
     c.save();
-    c.translate(0, 256 + side * 185);
-    c.scale(1, side);
+    c.translate(2048, 256 + side * 185);
+    c.scale(-1, side);
     c.fillStyle = '#999';
     c.font = 'bold 23px sans-serif';
     for (let i = 0; i < 4; i++) c.fillText('11″    •    TUBELESS      ///', 512 * i + 100, 10);
     c.restore();
   }
-  return relief(c, 34, 0.135);
-}
-export function grip() {
-  const ctx = canvas(1024, 256);
-  ctx.fillStyle = '#eee';
-  ctx.fillRect(0, 0, 1024, 256);
-  ctx.strokeStyle = '#666';
-  ctx.lineWidth = 3;
-  for (let i = -256; i < 1280; i += 16) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + 256, 256);
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i - 256, 256);
-    ctx.stroke();
+  const rubber = relief(c, 31, 0.195);
+  const color = rubber.map!.image as HTMLCanvasElement;
+  const ink = color.getContext('2d')!;
+  for (const [y, tint] of [
+    [225, '#71b63a'],
+    [244, '#3596dc'],
+  ] as const) {
+    ink.fillStyle = tint;
+    for (let i = 0; i < 32; i++) ink.fillRect(i * 64 + 13, y, 51, 3.8);
   }
-  return relief(ctx, 32, 0.18);
+  return rubber;
+}
+export function deckLogo() {
+  const c = canvas(1024, 216);
+  c.translate(42, 14);
+  c.transform(1, 0, -0.17, 1, 0, 0);
+  // Angular moulded lettering. Each glyph uses the same cut corners as the pad.
+  const strokes = [
+    [
+      [0, 0, 115, 0, 115, 80, 95, 90, 115, 102, 115, 184, 0, 184, 0, 0],
+      [36, 35, 36, 72, 78, 72, 78, 35],
+      [36, 108, 36, 150, 78, 150, 78, 108],
+    ],
+    [[0, 0, 37, 0, 37, 146, 110, 146, 110, 184, 0, 184]],
+    [
+      [0, 17, 14, 0, 116, 0, 116, 184, 79, 184, 79, 119, 36, 119, 36, 184, 0, 184],
+      [36, 34, 36, 85, 79, 85, 79, 34],
+    ],
+    [
+      [0, 0, 94, 0, 116, 21, 116, 162, 94, 184, 0, 184],
+      [36, 35, 36, 149, 79, 149, 79, 35],
+    ],
+    [
+      [
+        0, 0, 110, 0, 110, 35, 37, 35, 37, 74, 96, 74, 96, 108, 37, 108, 37, 148, 110, 148, 110, 184, 0,
+        184,
+      ],
+    ],
+    [
+      [
+        16, 0, 117, 0, 117, 35, 38, 35, 38, 149, 80, 149, 80, 112, 59, 112, 59, 78, 117, 78, 117, 184, 14,
+        184, 0, 168, 0, 16,
+      ],
+    ],
+    [[0, 0, 118, 0, 118, 36, 78, 36, 78, 184, 40, 184, 40, 36, 0, 36]],
+  ];
+  strokes.forEach((glyph, i) => {
+    if (i === 5) c.translate(42, 0);
+    c.fillStyle = i < 5 ? '#f8f6ee' : '#ff6114';
+    c.beginPath();
+    for (const pts of glyph) {
+      c.moveTo(pts[0], pts[1]);
+      for (let j = 2; j < pts.length; j += 2) c.lineTo(pts[j], pts[j + 1]);
+      c.closePath();
+    }
+    c.fill('evenodd');
+    c.translate(132, 0);
+  });
+  const mat = finish('Deck lettering', 0xffffff, 0.07, 0.59);
+  mat.map = map(c, true);
+  mat.alphaTest = 0.36;
+  return mat;
 }
 
+export function grip() {
+  const ctx = canvas(1536, 512);
+  ctx.fillStyle = '#eee';
+  ctx.fillRect(0, 0, 1536, 512);
+  ctx.lineJoin = 'bevel';
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(0, 256);
+    ctx.scale(1, s);
+    for (let i = -1; i < 13; i++) {
+      const x = i * 144;
+      ctx.beginPath();
+      ctx.moveTo(x - 15, 243);
+      ctx.lineTo(x + 65, 162);
+      ctx.lineTo(x + 102, 162);
+      ctx.lineTo(x + 174, 92);
+      ctx.lineTo(x + 105, 92);
+      ctx.lineTo(x + 53, 143);
+      ctx.lineTo(x + 16, 143);
+      ctx.lineTo(x - 82, 243);
+      ctx.closePath();
+      ctx.fillStyle = '#bbb';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#656565';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 15, 112);
+      ctx.lineTo(x + 69, 58);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  return relief(ctx, 39, 0.3);
+}
+
+// A fine, non-periodic-looking powder coat on cast parts. Keep the same UV scale
+// on the web and bevels, including surfaces with originally unwrapped extrusion UVs.
+export function powderCoat() {
+  if (orange.normalMap) return;
+  const c = canvas(256, 256);
+  c.fillStyle = '#eee';
+  c.fillRect(0, 0, 256, 256);
+  const texture = relief(c, 220, 0.36);
+  orange.normalMap = texture.normalMap;
+  orange.normalScale.set(0.44, 0.44);
+  orange.roughnessMap = texture.map;
+  orange.roughness = 0.57;
+  orange.color.setHex(0xff6315);
+  orange.metalness = 0.13;
+}
+
+let discFinish: T.MeshStandardMaterial;
 export function brushedDisc() {
+  if (discFinish) return discFinish;
   const ctx = canvas(1024, 1024);
   const g = ctx.createConicGradient(0, 512, 512);
   for (let i = 0; i <= 12; i++)
@@ -156,5 +255,6 @@ export function brushedDisc() {
   }
   const m = finish('Brushed rotor', 0xffffff, 0.82, 0.34);
   m.map = map(ctx, true);
+  discFinish = m;
   return m;
 }

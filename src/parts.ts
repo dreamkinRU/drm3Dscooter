@@ -121,6 +121,11 @@ export function resolvePartFuzzy(catalog: PartsCatalog, meshName: string): PartI
  * для реальной модели. Ключи = имена деталей в Blender.
  */
 export const demoCatalog: PartsCatalog = {
+  footrest: { id: 'footrest', name: 'Задняя площадка', description: 'Опорная площадка над задней подвеской.' },
+  tail_lamp: { id: 'tail_lamp', name: 'Задний фонарь', description: 'Расположен под задней площадкой.' },
+  front_arm: { id: 'front_arm', name: 'Передний рычаг с суппортом', description: 'Сторона тормозного диска переднего колеса.' },
+  front_drive_arm: { id: 'front_drive_arm', name: 'Передний рычаг с кабелем', description: 'Сторона кабеля переднего мотора.' },
+  rear_drive_arm: { id: 'rear_drive_arm', name: 'Задний рычаг с кабелем', description: 'Сторона кабеля заднего мотора.' },
   swingarm: { id: 'swingarm', name: 'Рычаг подвески', description: 'Соединяет ось колеса с шарниром подвески.' },
   rotor: { id: 'rotor', name: 'Тормозной диск', description: 'Рабочая поверхность дискового тормоза.' },
   axle_nut: { id: 'axle_nut', name: 'Гайка оси', description: 'Фиксирует ось колеса на рычаге подвески.' },

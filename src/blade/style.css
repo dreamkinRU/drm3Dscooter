@@ -915,3 +915,242 @@ dialog::backdrop {
 #scene .focus3d.on {
   font-weight: 650;
 }
+#stage[data-bg='pearl'],
+.swatch.pearl {
+  background: radial-gradient(ellipse at 42% 32%, #fff 6%, #e0e5ea 62%, #abb4c1);
+}
+#stage[data-bg='night'],
+.swatch.night {
+  background: radial-gradient(ellipse at 42% 42%, #242d3c, #070b10 78%);
+}
+#stage[data-bg='sand'],
+.swatch.sand {
+  background: radial-gradient(ellipse at 51% 38%, #fff6e6, #d5c1a8 62%, #a18872);
+}
+.swatch.studio {
+  background: linear-gradient(130deg, #838c9c, #23262c);
+}
+#stage:is([data-bg='pearl'], [data-bg='sand']) #caption {
+  text-shadow: 0 1px 5px #fff8;
+  color: #14171c;
+}
+#stage:is([data-bg='pearl'], [data-bg='sand']) #caption .soft {
+  color: #454b55;
+}
+#stage:is([data-bg='pearl'], [data-bg='sand']) .leader3d:not(:has(circle[r='5'])) path {
+  stroke: #626d78;
+}
+#stage:is([data-bg='pearl'], [data-bg='sand']) .leader3d circle {
+  stroke: #39414b;
+}
+#stage:not([data-bg='studio']) :is(.grid, .floor) {
+  display: none;
+}
+#picker,
+.palette {
+  position: absolute;
+  z-index: 4;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #1f2227f5;
+  box-shadow: 0 6px 26px #0002;
+  border: 1px solid #444953;
+}
+#picker button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.ar-toggle {
+  background: #373d46;
+  font-weight: 650;
+}
+.ar-toggle svg {
+  color: var(--accent);
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #ffffff66;
+  flex: none;
+}
+.palette {
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 154px;
+}
+.palette .on {
+  background: #494f58;
+}
+.palette .on:after {
+  content: '✓';
+  margin-left: auto;
+  color: var(--accent);
+}
+.ar-view {
+  display: grid;
+  gap: 15px;
+}
+.ar-view .tool {
+  font-size: 26px;
+}
+.ar-view .btn {
+  justify-content: center;
+  text-decoration: none;
+}
+.ar-files {
+  justify-content: space-evenly;
+}
+.qr {
+  display: grid;
+  justify-items: center;
+}
+.qr svg {
+  width: min(208px, 55vw);
+  height: auto;
+  border-radius: 12px;
+}
+@media (min-width: 801px) and (max-width: 1220px) {
+  #picker {
+    right: 158px;
+    top: 15px;
+  }
+  #picker button {
+    padding: 0 7px;
+  }
+  .bg-toggle span {
+    display: none;
+  }
+  #caption {
+    left: 15px;
+    top: 15px;
+    max-width: calc(100% - 312px);
+  }
+  h1 {
+    font-size: 18px;
+  }
+  .zoom-tools {
+    bottom: auto;
+    top: 15px;
+    right: 15px;
+  }
+}
+@media (max-width: 800px) {
+  #picker {
+    top: auto;
+    bottom: 6px;
+    right: auto;
+    left: 151px;
+    padding: 2px;
+  }
+  #picker button {
+    height: 30px;
+    font-size: 12px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  #picker .palette {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: auto;
+  }
+  #picker .palette button {
+    height: 36px;
+  }
+  #picker.editing {
+    left: 7px;
+    bottom: 7px;
+  }
+  #picker.editing .bg-toggle :is(span, svg) {
+    display: none;
+  }
+  .player {
+    left: 55%;
+    max-width: calc(100% - 68px);
+  }
+  .player input[type='range'] {
+    min-width: 40px;
+  }
+  #caption {
+    max-width: calc(100% - 126px);
+  }
+}
+@media (max-width: 380px) {
+  .bg-toggle span {
+    display: none;
+  }
+  #picker {
+    left: 142px;
+  }
+  .player {
+    padding: 2px 6px;
+    gap: 6px;
+  }
+}
+@media (max-width: 800px) and (max-height: 540px) {
+  #picker {
+    left: 7px;
+    bottom: 51px;
+  }
+  .rail {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.looks {
+  display: grid;
+  gap: 10px;
+}
+.looks .seg button {
+  padding: 0 6px;
+  font-size: 12px;
+  min-height: 31px;
+  height: 31px;
+}
+.config {
+  color: var(--soft);
+  font-size: 13px;
+}
+.config .seg {
+  width: 64%;
+  min-width: 172px;
+}
+.config .seg .on {
+  color: #ffa365;
+  background: #513320;
+}
+.config button:last-child:before {
+  content: '';
+  display: inline-block;
+  background: #ee4335;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 4px 2px 0;
+}
+#panel:has(.looks) #list {
+  max-height: clamp(154px, 100dvh - 645px, 440px);
+}
+@media (max-width: 800px) {
+  #panel:has(.looks) #list {
+    max-height: none;
+  }
+  #panel.searching .looks {
+    display: none;
+  }
+}
+.macro #caption {
+  display: none;
+}

@@ -6,6 +6,7 @@ import {
   Maximize,
   Minimize,
   Cuboid,
+  ScanLine,
   ArrowLeftRight,
   BoxSelect,
   Layers,
@@ -29,6 +30,8 @@ import {
   createElement,
   type IconNode,
 } from 'lucide';
+import { backgrounds, isBackground, type Background } from './background';
+import { showAR } from './ar';
 import scooter from './blade-gt-ii.webp';
 import { parts, ids, groups, rear, normalMotion, type Id, type Settings, type Motion } from './parts';
 import type { createScene } from './scene';
@@ -47,6 +50,8 @@ const source = 'https://teverun.com/product/blade-gt-ii/';
 const modes = ['Обзор 3D', 'Взрыв-схема', 'Сервис'];
 const key = 'drm.blade-gt-ii.v1';
 type RecordBook = {
+  adjustable?: boolean;
+  background?: Background;
   settings: Settings;
   notes: Partial<Record<Id, string>>;
   checks: Partial<Record<Id, boolean[]>>;
@@ -75,16 +80,50 @@ function save() {
   }
 }
 const hash = new URLSearchParams(location.hash.slice(1));
+const bg = hash.get('bg') ?? book.background;
+let background: Background = isBackground(bg) ? bg : 'studio';
+function sceneTools() {
+  const picker = get('#picker');
+  const menu = document.createElement('div');
+  menu.className = 'palette';
+  menu.innerHTML = Object.entries(backgrounds)
+    .map(([id, title]) =>
+      button('bg:' + id, '<i class="swatch ' + id + '"></i>' + title, background === id ? 'on' : ''),
+    )
+    .join('');
+  picker.innerHTML =
+    button(
+      'background',
+      '<i class="swatch ' + background + '"></i><span>Фон</span>' + icon(ChevronDown, 14),
+      'bg-toggle',
+      'Фон и освещение',
+    ) + (mode === 1 ? '' : button('ar', icon(ScanLine, 18) + 'AR', 'ar-toggle', 'Посмотреть в AR'));
+  picker.classList.toggle('editing', mode === 1);
+  picker.append(menu);
+  menu.hidden = true;
+  get('.bg-toggle').setAttribute('aria-expanded', 'false');
+  stage.dataset.bg = background;
+  engine?.lighting(background);
+}
+function palette(open: boolean) {
+  get('.palette').hidden = !open;
+  get('.bg-toggle').setAttribute('aria-expanded', String(open));
+}
 let current: Id = ids.find((i) => i === hash.get('part')) ?? 'rear_wheel';
 let mode = hash.get('view') === 'service' ? 2 : hash.get('view') === '3d' ? 1 : 0;
 let photoMode = hash.get('view') === 'photo',
   solo = hash.get('solo') === '1' && !photoMode,
   spin = false;
+let adjustable = hash.has('kit') ? hash.get('kit') === 'rebound' : book.adjustable === true;
+let shot =
+  mode === 0 && !photoMode && !solo && ['tail', 'damper'].includes(hash.get('shot') ?? '')
+    ? hash.get('shot')!
+    : 'all';
+if (shot !== 'all' && !hash.has('part')) current = shot === 'tail' ? 'rear_suspension' : 'damper';
 let isolated = hash.get('scope') === 'all' ? false : rear(current),
   factor =
-    Math.min(100, Math.max(0, Number(hash.get('spread') ?? 75))) ||
-    (hash.get('spread') === '0' ? 0 : 75),
-  labels = true,
+    Math.min(100, Math.max(0, Number(hash.get('spread') ?? 75))) || (hash.get('spread') === '0' ? 0 : 75),
+  labels = shot === 'all',
   zoom = 1,
   query = '',
   activeGroup = parts[current].group as number;
@@ -106,6 +145,8 @@ function updateScene(animate = false) {
     animate,
     editor,
     solo,
+    shot,
+    adjustable,
   );
 }
 async function load3D() {
@@ -120,11 +161,13 @@ async function load3D() {
     const lib = await import('./scene');
     scene.replaceChildren();
     engine = lib.createScene(scene, choose);
+    engine.lighting(background);
     updateScene();
     engine.spin(spin);
   } catch (error) {
     console.error(error);
     if (mode !== 1) {
+      clearShot();
       photoMode = true;
       draw();
       notice('Недоступен WebGL 2. Включено фото.');
@@ -257,16 +300,26 @@ function list() {
   if (selected && !q) list.scrollTop = Math.max(0, selected.offsetTop - list.clientHeight + 55);
 }
 function heading(name: string) {
-  return (
-    '<div class="row heading">' + name + grow + tool('link', Link2, 'Скопировать ссылку') + '</div>'
-  );
+  return '<div class="row heading">' + name + grow + tool('link', Link2, 'Скопировать ссылку') + '</div>';
 }
 function overview() {
   const p = parts[current];
   panel.innerHTML = `<div class="row heading">Детали <div class="badge">${ids.length}</div>${grow}${tool('link', Link2, 'Скопировать ссылку')}</div>
+ <div class="looks"><div class="seg shots">
+  ${button('shot:all', 'Общий вид', shot === 'all' ? 'on' : '')}
+  ${button('shot:damper', 'Демпфер', shot === 'damper' ? 'on' : '')}
+  ${button('shot:tail', 'Сзади', shot === 'tail' ? 'on' : '')}
+ </div>
+ <div class="row config">Подвеска${grow}<div class="seg">
+ ${button('kit:standard', 'Базовая', adjustable ? '' : 'on')}
+ ${button('kit:rebound', 'REBOUND', adjustable ? 'on' : '', 'Сменная подвеска с регулировкой отбоя')}</div></div></div>
  <label class="field">${icon(Search, 17)}<input type="search" placeholder="Найти деталь" aria-label="Найти деталь"></label>
  <div id="list"></div><div class="card">${heading(p.name)}
- <div class="data">${Object.entries(p.specs)
+ <div class="data">${Object.entries(
+   current.endsWith('_suspension')
+     ? { Тип: 'Пружинная', Комплект: adjustable ? 'Сменный · REBOUND' : 'Базовый' }
+     : p.specs,
+ )
    .map(([k, v]) => '<div><div>' + k + '</div>' + v + '</div>')
    .join('')}</div>
  ${button('mode2', icon(NotebookPen, 17) + 'Осмотр и заметки' + grow + icon(ChevronRight, 16), 'sub')}
@@ -344,6 +397,9 @@ function updateLink() {
   const url = new URL(location.href);
   url.hash = new URLSearchParams({
     part: current,
+    bg: background,
+    kit: adjustable ? 'rebound' : 'standard',
+    ...(shot !== 'all' ? { shot } : {}),
     view: mode === 0 && photoMode ? 'photo' : ['overview', '3d', 'service'][mode],
     ...(editing ? { scope: isolated ? 'rear' : 'all', spread: String(factor) } : {}),
     ...(solo ? { solo: '1' } : {}),
@@ -394,6 +450,7 @@ function draw() {
     '</div>';
   photo.hidden = three;
   scene.hidden = !three;
+  stage.classList.toggle('macro', shot !== 'all');
   stage.classList.toggle('three', three);
   stage.classList.toggle('no-labels', !labels);
   get('#tools').innerHTML =
@@ -402,7 +459,7 @@ function draw() {
       ? tool('focus', Focus, 'Приблизить деталь') +
         tool('solo', BoxSelect, solo ? 'Показать сборку' : 'Показать только деталь', solo) +
         tool('spin', Orbit, 'Автовращение', spin) +
-        tool('side', ArrowLeftRight, 'Вид сбоку')
+        tool('side', ArrowLeftRight, 'Вид сбоку · нажмите ещё раз для смены стороны')
       : '') +
     tool('labels', Tags, 'Подписи', labels) +
     tool('reset', Scan, 'Сбросить вид') +
@@ -421,6 +478,7 @@ function draw() {
       button('model', icon(Cuboid, 16) + '3D', three ? 'on' : '') +
       button('photo', icon(Image, 16) + 'Фото', three ? '' : 'on') +
       '</div>';
+  sceneTools();
   [overview, editor, service][mode]();
   if (three) void load3D();
   else {
@@ -429,13 +487,20 @@ function draw() {
     drawPhoto();
   }
 }
+function clearShot() {
+  if (shot !== 'all') labels = true;
+  shot = 'all';
+}
 function choose(id: Id) {
   current = id;
   activeGroup = parts[id].group;
   zoom = 1;
   if (mode === 0) query = '';
   if (!rear(id)) isolated = false;
-  if (mode === 0 && !photoMode && ['controller', 'battery_pack'].includes(id)) solo = true;
+  if (mode === 0 && !photoMode && ['controller', 'battery_pack'].includes(id)) {
+    clearShot();
+    solo = true;
+  }
   draw();
   if (mode === 0 && innerWidth <= 800) panel.scrollTop = 0;
 }
@@ -457,18 +522,30 @@ function report() {
     )
     .join('\n\n');
   download(
-    new Blob(['Teverun Blade GT II · ' + new Date().toLocaleDateString('ru') + '\n\n' + text], {
-      type: 'text/plain;charset=utf-8',
-    }),
+    new Blob(
+      [
+        'Teverun Blade GT II · ' +
+          (adjustable ? 'REBOUND' : 'Базовая подвеска') +
+          ' · ' +
+          new Date().toLocaleDateString('ru') +
+          '\n\n' +
+          text,
+      ],
+      {
+        type: 'text/plain;charset=utf-8',
+      },
+    ),
     'осмотр.txt',
   );
 }
 
 document.addEventListener('click', async (e) => {
   const target = (e.target as Element).closest<HTMLElement>('[data-action]');
+  if (!(e.target as Element).closest('#picker')) palette(false);
   if (!target) return;
   const [action, arg] = target.dataset.action!.split(':');
-  if (action.startsWith('mode')) {
+  if (/^mode[012]$/.test(action)) {
+    clearShot();
     mode = Number(action.at(-1));
     solo = false;
     photoMode = false;
@@ -488,10 +565,52 @@ document.addEventListener('click', async (e) => {
     return;
   }
   switch (action) {
+    case 'kit':
+      adjustable = book.adjustable = arg === 'rebound';
+      save();
+      if (photoMode) {
+        photoMode = false;
+        zoom = 1;
+      }
+      draw();
+      break;
+    case 'shot':
+      shot = arg;
+      photoMode = solo = spin = false;
+      engine?.spin(false);
+      labels = shot === 'all';
+      query = '';
+      if (shot !== 'all') current = shot === 'tail' ? 'rear_suspension' : 'damper';
+      activeGroup = parts[current].group;
+      draw();
+      if (shot === 'all') engine?.reset();
+      break;
+    case 'background':
+      palette(get('.palette').hidden);
+      break;
+    case 'bg':
+      if (isBackground(arg)) {
+        background = book.background = arg;
+        save();
+        sceneTools();
+        updateLink();
+        get('.bg-toggle').focus();
+      }
+      break;
+    case 'ar':
+      showAR(dialog, adjustable);
+      break;
     case 'focus':
       engine?.focus();
       break;
     case 'side':
+      if (shot !== 'all') {
+        clearShot();
+        draw();
+      }
+      spin = false;
+      engine?.spin(false);
+      get('[data-action=spin]')?.classList.remove('on');
       engine?.side();
       break;
     case 'spin':
@@ -500,13 +619,14 @@ document.addEventListener('click', async (e) => {
       target.classList.toggle('on', spin);
       break;
     case 'solo':
+      clearShot();
       solo = !solo;
       draw();
       break;
     case 'wide':
       document.body.classList.toggle('wide');
       draw();
-      requestAnimationFrame(() => engine?.reset());
+      if (shot === 'all') requestAnimationFrame(() => engine?.reset());
       break;
     case 'fallback':
       mode = 0;
@@ -516,12 +636,14 @@ document.addEventListener('click', async (e) => {
       break;
     case 'photo':
     case 'model':
+      clearShot();
       photoMode = action === 'photo';
       solo = false;
       zoom = 1;
       draw();
       break;
     case 'part':
+      clearShot();
       solo = false;
       choose(arg as Id);
       break;
@@ -535,6 +657,10 @@ document.addEventListener('click', async (e) => {
       draw();
       break;
     case 'reset':
+      if (shot !== 'all') {
+        clearShot();
+        draw();
+      }
       zoom = 1;
       if (!scene.hidden) {
         engine?.reset();
@@ -613,7 +739,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'help':
       dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Двойной щелчок приближает деталь. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
- <p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
+ <p>REBOUND — вариант сменной передней и задней подвески с регулировкой отбоя. Для сравнения откройте «Сзади» и переключите подвеску. Отдельный ракурс «Демпфер» показывает рулевой узел.</p><p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
  <p class="soft small">Фото и характеристики — <a href="${source}" target="_blank" rel="noopener">Teverun</a>. Проверьте комплектацию своей версии. drm3Dscooter v${__APP_VERSION__}.</p>
@@ -673,6 +799,12 @@ document.addEventListener('keydown', (e) => {
   )
     return;
   if (e.key === 'Escape') {
+    if (!get('.palette').hidden) {
+      palette(false);
+      get('.bg-toggle').focus();
+      return;
+    }
+    clearShot();
     solo = false;
     document.body.classList.remove('wide', 'collapsed');
     spin = false;
@@ -681,9 +813,12 @@ document.addEventListener('keydown', (e) => {
     engine?.reset();
   }
   if (e.code === 'KeyF') engine?.focus();
-  if (e.code === 'KeyR') engine?.reset();
+  if (e.code === 'KeyR') get('[data-action=reset]').click();
 });
 get('#grip').onclick = () => document.body.classList.toggle('collapsed');
 new ResizeObserver(drawPhoto).observe(photo);
 document.fonts.ready.then(drawPhoto);
 draw();
+if (hash.get('ar') === '1') showAR(dialog, adjustable);
+if (hash.get('ar') === 'unsupported')
+  notice('Scene Viewer недоступен. Откройте 3D-модель в браузере или скачайте GLB через меню AR.');

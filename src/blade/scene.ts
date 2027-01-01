@@ -15,8 +15,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   });
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(26, 1, 0.001, 80);
-  const floor = studio(renderer, scene);
-  const { root, components } = buildModel();
+  const { floor, lighting } = studio(renderer, scene);
+  const { root, components, setKit } = buildModel();
   scene.add(root);
   const canvas = renderer.domElement;
   canvas.setAttribute(
@@ -49,6 +49,18 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     flight = 0,
     frame = 0,
     drawId = 0;
+  let shot = 'all';
+  function closeup() {
+    cancelAnimationFrame(flight);
+    const tail = shot === 'tail';
+    const direction = tail ? new T.Vector3(-1, 0.65, -0.57) : new T.Vector3(0.7, 0.36, 1);
+    const distance = (tail ? 0.675 : 0.91) * Math.max(1, 1.1 / camera.aspect);
+    if (tail) orbit.target.set(-0.387, 0.269, 0);
+    else orbit.target.set(0.372, 0.335, 0.05);
+    camera.position.copy(orbit.target).addScaledVector(direction.normalize(), distance);
+    orbit.update();
+    invalidate();
+  }
   const factors = ids.map(() => 0);
   function draw() {
     drawId = 0;
@@ -59,8 +71,11 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
       if (id === 'handlebar') anchor.set(0, 0.024, 0);
       if (id === 'rotor') anchor.y += 0.07;
+      if (id === 'footrest') anchor.set(0, 0.021, 0);
       if (id === 'deck') anchor.set(0, 0.055, 0);
-      if (id === 'front_wheel' || id === 'rear_wheel') anchor.set(0, 0, 0.047);
+      if (id === 'front_wheel' || id === 'rear_wheel')
+        anchor.set(0, -0.105, Math.sign(camera.position.z) * 0.044);
+      if (id === 'rear_drive_arm' || id === 'swingarm') anchor.set(0.137, 0.046, 0);
       return components[id].node.localToWorld(anchor).project(camera);
     });
   }
@@ -83,7 +98,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   });
   const facing = () => camera.position.clone().sub(orbit.target).normalize();
   function defaultDirection() {
-    return (onlyRear ? new T.Vector3(1, 0.32, 0.94) : new T.Vector3(0.69, 0.235, 1)).normalize();
+    return (onlyRear ? new T.Vector3(1, 0.32, -0.94) : new T.Vector3(0.69, 0.235, 1)).normalize();
   }
   // Fit transformed geometry into the area clear of the toolbars, keeping a stable orbit pivot.
   function fit(direction: T.Vector3, focus = false, animate = false) {
@@ -157,7 +172,10 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     camera.setViewOffset(w, h, w < 650 ? 18 : 0, offset, w, h);
     renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio), Math.sqrt(3600000 / (w * h))));
     renderer.setSize(w, h, false);
-    if (!first && !manual) fit(facing());
+    if (!first && !manual) {
+      if (shot === 'all') fit(facing());
+      else closeup();
+    }
     invalidate();
   }
   new ResizeObserver(resize).observe(host);
@@ -198,14 +216,19 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     animate = false,
     editing = true,
     alone = false,
+    preset = 'all',
+    kit = false,
   ) {
     cancelAnimationFrame(frame);
+    if (kit !== (root.userData.suspension === 'rebound')) setKit(kit);
     const change =
       first ||
+      shot !== preset ||
       onlyRear !== rearOnly ||
       editor !== editing ||
       solo !== alone ||
       (alone && selected !== id);
+    shot = preset;
     const refit = change || (!manual && factor !== lastFactor);
     lastFactor = factor;
     selected = id;
@@ -244,7 +267,10 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       });
       floor.visible = !onlyRear && !solo && factor === 0 && !more;
       renderer.shadowMap.needsUpdate = true;
-      if (refit && !manual) fit(direction);
+      if (refit && !manual) {
+        if (shot === 'all') fit(direction);
+        else closeup();
+      }
       invalidate();
       if (more) frame = requestAnimationFrame(update);
     }
@@ -274,9 +300,15 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     reset,
     focus,
     spin,
+    lighting(preset: Parameters<typeof lighting>[0]) {
+      lighting(preset);
+      invalidate();
+    },
     side() {
       manual = false;
-      fit(new T.Vector3(0, 0, 1), false, true);
+      const n = facing();
+      const direction = Math.abs(n.z) > 0.999 ? -Math.sign(n.z) : n.z < 0 ? -1 : 1;
+      fit(new T.Vector3(0, 0, direction));
     },
     zoom(n: number) {
       manual = true;
