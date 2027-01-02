@@ -961,64 +961,9 @@ dialog::backdrop {
 #panel .looks .tool {
   display: none;
 }
-#picker > .on,
-.camera-open #picker > .camera-toggle {
+#picker > .on {
   background: #52301e;
   color: #ff984e;
-}
-#feed {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-#cameras {
-  position: absolute;
-  z-index: 6;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  width: min(300px, 92%);
-  background: #191b1fee;
-  padding: 4px;
-  border-radius: 12px;
-}
-#cameras select {
-  flex: 1;
-  min-width: 0;
-  color: white;
-  opacity: 1;
-}
-#cameras button {
-  width: 42px;
-  font-size: 24px;
-}
-#xr-overlay {
-  pointer-events: none;
-  background: transparent;
-}
-#xr-camera {
-  position: absolute;
-  bottom: 10%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #191b1fe0;
-  color: white;
-  white-space: nowrap;
-  pointer-events: auto;
-  border-radius: 18px;
-  padding: 12px;
-}
-.camera-open #caption {
-  background: #191b1fd9;
-  padding: 5px;
-  border-radius: 8px;
-}
-.camera-open #stage #caption :is(h1, .soft) {
-  color: white;
 }
 @media (min-width: 801px) and (max-width: 1220px) {
   #picker {
@@ -1479,4 +1424,13 @@ dialog::backdrop {
 #stage .focus3d.on:not(.numbered)::after {
   content: ' ›';
   color: #ffac6a;
+}
+
+#stage .focus3d.on,
+#stage .focus3d.numbered.on,
+#photo .focus3d.on:not(.pin) {
+  outline: 2px solid #ff8a32;
+  outline-offset: 2px;
+  border-color: #fff;
+  box-shadow: 0 0 0 5px #34190466;
 }

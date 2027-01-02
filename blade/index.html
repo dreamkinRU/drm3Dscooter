@@ -17,16 +17,11 @@
         <div class="grid"></div>
         <div class="floor"></div>
         <div id="photo"></div>
-        <video id="feed" autoplay playsinline muted hidden></video>
         <div id="scene" hidden></div>
         <div id="caption"></div>
         <div id="tools"></div>
         <div id="player"></div>
         <div id="picker"></div>
-        <div id="cameras" hidden>
-          <select aria-label="Камера"></select>
-          <button aria-label="Выключить камеру">×</button>
-        </div>
       </section>
       <aside aria-label="Панель деталей">
         <div id="drawer"><button id="grip" aria-controls="panel"></button></div>
@@ -34,7 +29,6 @@
       </aside>
     </main>
     <footer></footer>
-    <div id="xr-overlay" hidden><button id="xr-camera">Сменить камеру · без привязки</button></div>
     <dialog></dialog>
     <div id="notice" role="status"></div>
     <script type="module" src="../src/blade/app.ts"></script>

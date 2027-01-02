@@ -57,8 +57,6 @@ export function createScene(
     frame = 0,
     drawId = 0;
   let immersive = false;
-  let activeAR: ArSession | undefined;
-  let switchCamera = false;
   let pinned = false;
   let filter: Filter = 'off',
     section: string | undefined;
@@ -95,6 +93,12 @@ export function createScene(
     if (picked && !solo)
       for (const child of components[selected].node.children) {
         const mesh = child as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+        if (
+          section &&
+          mesh.userData.section !==
+            (section.endsWith('_signal') ? section + String(camera.position.z < 0 ? -1 : 1) : section)
+        )
+          continue;
         const base = mesh.material;
         let tint = highlights.get(base);
         if (!tint) {
@@ -140,42 +144,47 @@ export function createScene(
     drawId = 0;
     if (immersive || !host.clientWidth || !host.clientHeight) return;
     renderSelection();
-    annotate(picked && !solo ? selected : null, solo ? 'off' : filter, ({ id, section }) => {
-      if (!components[id].node.visible) return null;
-      const anchor = bounds[id].getCenter(new T.Vector3());
-      if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
-      if (id === 'handlebar') anchor.set(0, 0.024, 0);
-      if (id === 'rotor') anchor.y += 0.07;
-      if (id === 'footrest') anchor.set(0, 0.021, 0);
-      if (id === 'deck') anchor.set(0, 0.055, 0);
-      if (id === 'front_wheel' || id === 'rear_wheel')
-        anchor.set(0, -0.105, Math.sign(camera.position.z) * 0.044);
-      if (id === 'rear_drive_arm' || id === 'swingarm') anchor.set(0.137, 0.046, 0);
-      if (section) {
-        const side = camera.position.z < 0 ? -1 : 1;
-        switch (section) {
-          case 'front_signal':
-          case 'rear_signal':
-            anchor.set(section === 'front_signal' ? 0.33 : -0.33, 0.017, side * 0.126);
-            break;
-          case 'nut':
-            anchor.set(0, 0, 0.03);
-            break;
-          case 'tire':
-            anchor.set(0.128, 0, 0.026 * side);
-            break;
-          case 'bolts':
-            anchor.set(-0.064, 0.037, 0.04 * side);
-            break;
-          case 'motor':
-            anchor.set(0, 0.028, 0.042 * side);
-            break;
+    annotate(
+      picked && !solo ? selected : null,
+      solo ? 'off' : filter,
+      ({ id, section }) => {
+        if (!components[id].node.visible) return null;
+        const anchor = bounds[id].getCenter(new T.Vector3());
+        if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
+        if (id === 'handlebar') anchor.set(0, 0.024, 0);
+        if (id === 'rotor') anchor.y += 0.07;
+        if (id === 'footrest') anchor.set(0, 0.021, 0);
+        if (id === 'deck') anchor.set(0, 0.055, 0);
+        if (id === 'front_wheel' || id === 'rear_wheel')
+          anchor.set(0, -0.105, Math.sign(camera.position.z) * 0.044);
+        if (id === 'rear_drive_arm' || id === 'swingarm') anchor.set(0.137, 0.046, 0);
+        if (section) {
+          const side = camera.position.z < 0 ? -1 : 1;
+          switch (section) {
+            case 'front_signal':
+            case 'rear_signal':
+              anchor.set(section === 'front_signal' ? 0.33 : -0.33, 0.017, side * 0.126);
+              break;
+            case 'nut':
+              anchor.set(0, 0, 0.03);
+              break;
+            case 'tire':
+              anchor.set(0.128, 0, 0.026 * side);
+              break;
+            case 'bolts':
+              anchor.set(-0.064, 0.037, 0.04 * side);
+              break;
+            case 'motor':
+              anchor.set(0, 0.028, 0.042 * side);
+              break;
+          }
         }
-      }
-      const p = components[id].node.localToWorld(anchor).project(camera);
-      if (p.z < -1 || p.z > 1) return null;
-      return { x: ((1 + p.x) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2 };
-    });
+        const p = components[id].node.localToWorld(anchor).project(camera);
+        if (p.z < -1 || p.z > 1) return null;
+        return { x: ((1 + p.x) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2 };
+      },
+      section,
+    );
   }
   function invalidate() {
     if (!drawId) drawId = requestAnimationFrame(draw);
@@ -465,12 +474,7 @@ export function createScene(
   return {
     display,
     pivot,
-    stopAR() {
-      if (!activeAR) return;
-      switchCamera = true;
-      activeAR.stop();
-    },
-    async startAR(onError: (error: unknown) => void, overlay: HTMLElement, openCamera: () => void) {
+    async startAR(onError: (error: unknown) => void) {
       if (immersive) return false;
       const arCamera = new T.PerspectiveCamera(60, camera.aspect, 0.01, 40);
       arCamera.position.y = 1.5;
@@ -480,11 +484,8 @@ export function createScene(
         // Blade geometry is already in metres. Match the native GLB/USDZ scale.
         targetHeight: new T.Box3().setFromObject(root).getSize(new T.Vector3()).y,
         onError,
-        overlay: navigator.mediaDevices ? overlay : undefined,
         onStart() {
           immersive = true;
-          activeAR = session;
-          overlay.hidden = false;
           cancelAnimationFrame(turn);
           cancelAnimationFrame(flight);
           cancelAnimationFrame(frame);
@@ -493,18 +494,12 @@ export function createScene(
         },
         onEnd() {
           immersive = false;
-          activeAR = undefined;
-          overlay.hidden = true;
           orbit.enabled = root.visible = true;
           floor.visible = showFloor;
           renderer.shadowMap.enabled = shadows;
           renderer.shadowMap.needsUpdate = true;
           resize();
           spin(auto);
-          if (switchCamera) {
-            switchCamera = false;
-            openCamera();
-          }
         },
       });
       return session.start();

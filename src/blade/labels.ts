@@ -16,20 +16,25 @@ export function labels(host: HTMLElement, open: (marker: Marker) => void) {
     badge.className = 'label focus3d';
     badge.dataset.part = id;
     if (section) badge.dataset.section = section;
-    badge.title = 'Показать отдельно · ' + name;
+    badge.title = 'Выбрать · ' + name;
     badge.setAttribute('aria-label', badge.title);
     badge.onclick = () => open(marker);
     host.append(leader, badge);
     return { marker, badge, leader, line, dot, p: { x: 0, y: 0 } };
   });
-  return (selected: Id | null, filter: Filter, point: (marker: Marker) => Point | null) => {
+  return (
+    selected: Id | null,
+    filter: Filter,
+    point: (marker: Marker) => Point | null,
+    selectedSection?: string,
+  ) => {
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
     const visible = nodes.filter((node) => {
       const { marker, badge, leader } = node;
       const { id, group, name, section, short } = marker;
-      const active = selected === id && !section;
+      const active = selected === id && selectedSection === section;
       const p = filter === 'all' || (filter === 'off' ? active : filter === group) ? point(marker) : null;
       const show = !!p && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
       if (badge.hidden === show) {
@@ -47,14 +52,17 @@ export function labels(host: HTMLElement, open: (marker: Marker) => void) {
       if (badge.textContent !== text) badge.textContent = text;
       badge.classList.toggle('numbered', numbered);
       badge.classList.toggle('on', active);
+      if (badge.getAttribute('aria-pressed') !== String(active)) {
+        badge.setAttribute('aria-pressed', String(active));
+        badge.title = (active ? 'Показать отдельно · ' : 'Выбрать · ') + name;
+        badge.setAttribute('aria-label', badge.title);
+      }
       return true;
     });
     if (!visible.length) return;
     const frame = host.getBoundingClientRect();
     const controls = Array.from(
-      host.parentElement!.querySelectorAll(
-        '#caption,#picker,.rail,.spin-control,.player,#cameras:not([hidden])',
-      ),
+      host.parentElement!.querySelectorAll('#caption,#picker,.rail,.spin-control,.player'),
     ).map((el) => el.getBoundingClientRect());
     // Reserve room for controls and place crowded anchors in adjacent free cells.
 
@@ -67,7 +75,7 @@ export function labels(host: HTMLElement, open: (marker: Marker) => void) {
         cells.push({ x, y });
     for (const [index, { marker, line, dot, badge, p, leader }] of visible.entries()) {
       const { x, y } = p;
-      const active = marker.id === selected && !marker.section;
+      const active = marker.id === selected && marker.section === selectedSection;
       const width = sizes[index];
       let best = Infinity,
         pos: Point | undefined;
