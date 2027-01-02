@@ -1,7 +1,7 @@
 {
   "name": "drm3dscooter",
   "private": true,
-  "version": "0.20.0-rc.5",
+  "version": "0.20.0-rc.6",
   "type": "module",
   "description": "3D-вьюер электросамокатов: интерактивный показ моделей с описанием запчастей",
   "scripts": {

@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 test('Blade GT II: поиск, осмотр, отчёт и восстановление по ссылке', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./blade/');
+  await expect(page.locator('#panel')).toBeHidden();
+  await expect(page.locator('#grip')).toHaveText('Детали (21)');
+  await page.locator('#grip').click();
   await page.getByRole('searchbox').fill('Батарея');
   await page.locator('#list').getByRole('button', { name: 'Батарея' }).click();
   await expect(page.locator('.card')).toContainText('30 А·ч');
@@ -47,15 +50,14 @@ test('Blade GT II: задний узел и экспорт схемы', async ({
   );
 });
 
-test('Blade GT II: вращаемый обзор, изоляция, фото и полный экран', async ({ page }) => {
+test('Blade GT II: вращаемый обзор, изоляция и фото без панели масштаба', async ({ page }) => {
   await page.goto('./blade/');
   const scene = page.locator('#scene canvas');
   await expect(scene).toBeVisible({ timeout: 20000 });
   await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
   await page.locator('[data-action="solo"]').click();
   await expect(page.locator('#caption h1')).toHaveText('Заднее колесо');
-  await page.locator('[data-action="wide"]').click();
-  await expect(page.locator('aside')).toBeHidden();
+  await expect(page.locator('[data-action=wide],[data-action=plus],[data-action=minus]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('aside')).toBeVisible();
   await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
@@ -215,3 +217,70 @@ for (const ios of [true, false]) {
     });
   });
 }
+
+test('Blade GT II: схема сохраняет камеру и весь самокат после поворота', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('./blade/');
+  const badge = page.locator('.focus3d.on');
+  await expect(badge).toBeVisible({ timeout: 25000 });
+  const point = () =>
+    badge.evaluate((el) => {
+      const dot = el.previousElementSibling!.lastElementChild!;
+      return ['cx', 'cy'].map((k) => Math.round(Number(dot.getAttribute(k))));
+    });
+  const initial = await point();
+  await page.mouse.move(170, 335);
+  await page.mouse.down();
+  await page.mouse.move(203, 365, { steps: 2 });
+  await page.mouse.up();
+  await expect.poll(point).not.toEqual(initial);
+  const rotated = await point();
+  await page.locator('.tab[data-action=mode1]').click();
+  await expect(page.locator('#part option')).toHaveCount(21);
+  await expect(page.locator('#panel')).toBeHidden();
+  await page.locator('#factor').fill('0');
+  await expect.poll(point).toEqual(rotated);
+  await page.locator('.tab[data-action=mode0]').click();
+  await expect.poll(point).toEqual(rotated);
+});
+
+test('Blade GT II: широкая камера, смена объектива и выключение потока', async ({ page }) => {
+  await page.addInitScript(() => {
+    const cameras = ['Back Camera', 'Back Ultra Wide', 'Front camera'].map((label, i) => ({
+      label,
+      kind: 'videoinput',
+      deviceId: String(i),
+    }));
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        enumerateDevices: async () => cameras,
+        getUserMedia: async ({ video }: { video: { deviceId?: { exact: string } } }) => {
+          const deviceId = video.deviceId?.exact ?? '0';
+          const stream = canvas.captureStream(10);
+          const track = stream.getVideoTracks()[0];
+          Object.defineProperty(track, 'getSettings', { value: () => ({ deviceId }) });
+          Object.defineProperty(track, 'label', { value: cameras[Number(deviceId)].label });
+          const stop = track.stop.bind(track);
+          track.stop = () => {
+            document.body.dataset.stops = (document.body.dataset.stops ?? '') + deviceId;
+            stop();
+          };
+          setTimeout(() => ctx.fillRect(0, 0, 100, 100), 80);
+          return stream;
+        },
+      },
+    });
+  });
+  await page.goto('./blade/');
+  await page.locator('[data-action=camera]').click();
+  const select = page.locator('#cameras select');
+  await expect(select).toHaveValue('1', { timeout: 20000 });
+  await select.selectOption('2');
+  await expect(select).toBeEnabled();
+  await expect(select).toHaveValue('2');
+  await page.locator('#cameras button').click();
+  await expect(page.locator('#feed')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-stops', '012');
+});

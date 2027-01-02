@@ -3,11 +3,12 @@ import './style.css';
 import {
   Box,
   Focus,
-  Maximize,
-  Minimize,
+  Camera,
+  ChevronUp,
   Cuboid,
   ScanLine,
   ArrowLeftRight,
+  ArrowUpRight,
   BoxSelect,
   Layers,
   Wrench,
@@ -18,18 +19,15 @@ import {
   Download,
   RotateCcw,
   Tags,
-  Plus,
-  Minus,
   Scan,
   NotebookPen,
-  CircleHelp,
-  ArrowUpRight,
   Orbit,
   Image,
   FileText,
   createElement,
   type IconNode,
 } from 'lucide';
+import { createCameraView } from './camera';
 import { backgrounds, isBackground, type Background } from './background';
 import { arControl, android, showQR } from './ar';
 import { checkArSupport } from '../ar-support';
@@ -46,9 +44,13 @@ const icon = (i: IconNode, size = 18) =>
   createElement(i, { width: size, height: size, 'stroke-width': 1.75, 'aria-hidden': 'true' }).outerHTML;
 const grow = '<div class="grow"></div>';
 const logo =
-  '<div class="row logo"><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#ff893d" d="M16 1 30 9 16 17 2 9Z M2 13 16 21 30 13V18L16 26 2 18Z M2 21 16 29 30 21V24L16 32 2 24Z"/></svg><span>drm<em>3D</em>scooter</span></div>';
+  '<button class="row logo" data-action="help" aria-label="drm3Dblade · Помощь"><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#ff893d" d="M16 1 30 9 16 17 2 9Z M2 13 16 21 30 13V18L16 26 2 18Z M2 21 16 29 30 21V24L16 32 2 24Z"/></svg><span>drm<em>3D</em>blade</span></button>';
 const source = 'https://teverun.com/product/blade-gt-ii/';
-const modes = ['Обзор 3D', 'Взрыв-схема', 'Сервис'];
+const scooterIcon =
+  '<svg style="width:25px;height:20px" viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.3" cy="17.5" r="3"/><circle cx="23.6" cy="17.5" r="3"/><path d="M4.3 17.5h11.3l5.5-6.7M23.6 17.5 18.4 2H14m-12 10a6.3 6.3 0 0 1 8 3"/></svg>';
+const editorIcon =
+  '<svg width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12.5 24 2.5 18V7.5L12.5 2l10 5.5V12M3 8l9.5 5.5L22 8M12.5 13.5v10"/><path stroke="#ff893d" d="m16 25 1-4 7-7q1-1 2 0l1 1q1 1 0 2l-7 7zM22.4 15.6l3 3"/></svg>';
+const modes = ['3D модель', 'Схема', 'Сервис'];
 const key = 'drm.blade-gt-ii.v1';
 type RecordBook = {
   adjustable?: boolean;
@@ -83,6 +85,10 @@ function save() {
 const hash = new URLSearchParams(location.hash.slice(1));
 const bg = hash.get('bg') ?? book.background;
 let background: Background = isBackground(bg) ? bg : 'studio';
+const cameraView = createCameraView(notice);
+const xrCamera = get('#xr-camera');
+xrCamera.addEventListener('beforexrselect', (e) => e.preventDefault());
+xrCamera.onclick = () => engine?.stopAR();
 let webXR = false;
 let startingAR = false;
 let pendingPivot = false;
@@ -96,6 +102,7 @@ function refreshAR() {
 }
 async function startAR() {
   palette(false);
+  cameraView.close();
   if (!webXR || photoMode) {
     showQR(dialog, adjustable);
     return;
@@ -104,14 +111,18 @@ async function startAR() {
   startingAR = true;
   refreshAR();
   try {
-    await engine.startAR((error) => {
-      if (error instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(error.name)) {
-        notice('Для AR разрешите доступ к камере и дополненной реальности в настройках сайта.');
-      } else if (android) {
-        webXR = false;
-        notice('WebXR недоступен. Нажмите AR ещё раз для запуска Scene Viewer.');
-      } else notice('Не удалось запустить AR. Проверьте поддержку WebXR и доступ к камере.');
-    });
+    await engine.startAR(
+      (error) => {
+        if (error instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(error.name)) {
+          notice('Для AR разрешите доступ к камере и дополненной реальности в настройках сайта.');
+        } else if (android) {
+          webXR = false;
+          notice('WebXR недоступен. Нажмите AR ещё раз для запуска Scene Viewer.');
+        } else notice('Не удалось запустить AR. Проверьте поддержку WebXR и доступ к камере.');
+      },
+      get('#xr-overlay'),
+      () => cameraView.open(),
+    );
   } finally {
     startingAR = false;
     refreshAR();
@@ -127,12 +138,27 @@ function sceneTools() {
     )
     .join('');
   picker.innerHTML =
+    (mode === 1
+      ? ''
+      : button('model', icon(Cuboid, 17) + '3D', photoMode ? '' : 'on') +
+        button('photo', icon(Image, 17) + 'Фото', photoMode ? 'on' : '')) +
     button(
       'background',
       '<i class="swatch ' + background + '"></i><span>Фон</span>' + icon(ChevronDown, 14),
       'bg-toggle',
       'Фон и освещение',
-    ) + (mode === 1 ? '' : arButton());
+    ) +
+    (mode === 1
+      ? ''
+      : arButton() +
+        (!photoMode && navigator.mediaDevices
+          ? button(
+              'camera',
+              icon(Camera) + 'Камера',
+              'camera-toggle',
+              'AR с выбором камеры · без привязки к полу',
+            )
+          : ''));
   picker.classList.toggle('editing', mode === 1);
   picker.append(menu);
   menu.hidden = true;
@@ -155,9 +181,11 @@ let shot =
     ? hash.get('shot')!
     : 'all';
 if (shot !== 'all' && !hash.has('part')) current = shot === 'tail' ? 'rear_suspension' : 'damper';
+const defaultSpread = () => (innerWidth <= 800 ? 50 : 75);
 let isolated = hash.get('scope') === 'all' ? false : rear(current),
   factor =
-    Math.min(100, Math.max(0, Number(hash.get('spread') ?? 75))) || (hash.get('spread') === '0' ? 0 : 75),
+    Math.min(100, Math.max(0, Number(hash.get('spread') ?? defaultSpread()))) ||
+    (hash.get('spread') === '0' ? 0 : 75),
   labels = shot === 'all',
   zoom = 1,
   query = '',
@@ -259,8 +287,11 @@ function drawPhoto() {
     const gap = compact ? 22 : Math.min(96, w * 0.12);
     const lx = labels
       ? Math.max(
-          compact ? 8 : 76,
-          Math.min(w - label.offsetWidth - 10, x + dir * gap - (dir < 0 ? label.offsetWidth : 0)),
+          compact ? 60 : 76,
+          Math.min(
+            w - label.offsetWidth - (compact ? 50 : 10),
+            x + dir * gap - (dir < 0 ? label.offsetWidth : 0),
+          ),
         )
       : x - label.offsetWidth / 2;
     const ly = labels
@@ -346,8 +377,8 @@ function heading(name: string) {
 }
 function overview() {
   const p = parts[current];
-  panel.innerHTML = `<div class="row heading">Детали <div class="badge">${ids.length}</div>${grow}${tool('link', Link2, 'Скопировать ссылку')}</div>
- <div class="looks"><div class="seg shots">
+  panel.innerHTML = `<div class="row heading catalog-heading">Детали <div class="badge">${ids.length}</div>${grow}${tool('link', Link2, 'Скопировать ссылку')}</div>
+ <div class="looks">${tool('link', Link2, 'Скопировать ссылку')}<div class="seg shots">
   ${button('shot:all', 'Общий вид', shot === 'all' ? 'on' : '')}
   ${button('shot:damper', 'Демпфер', shot === 'damper' ? 'on' : '')}
   ${button('shot:tail', 'Сзади', shot === 'tail' ? 'on' : '')}
@@ -458,15 +489,19 @@ function draw() {
     '<div class="tabs">' +
     modes
       .map((n, i) =>
-        button('mode' + i, icon([Box, Layers, Wrench][i], 17) + n, 'tab' + (i === mode ? ' on' : '')),
+        button(
+          'mode' + i,
+          (i === 0 ? scooterIcon : icon(i === 1 ? Layers : Wrench, 17)) + n,
+          'tab' + (i === mode ? ' on' : ''),
+        ),
       )
       .join('') +
     '</div>' +
     grow +
-    tool('help', CircleHelp, 'О программе') +
-    '<a class="btn" href="../">3D-редактор ' +
-    icon(ArrowUpRight, 16) +
+    '<a class="editor-link" href="../" aria-label="Редактор 3D-модели" title="Редактор 3D-модели">' +
+    editorIcon +
     '</a>';
+  updateDrawer();
   get('footer').innerHTML =
     '<div class="row"><i class="dot"></i>Blade GT II</div><span>' +
     parts[current].name +
@@ -505,21 +540,10 @@ function draw() {
       : '') +
     tool('labels', Tags, 'Подписи', labels) +
     tool('reset', Scan, 'Сбросить вид') +
-    '</div><div class="zoom-tools">' +
-    tool('minus', Minus, 'Отдалить') +
-    tool('plus', Plus, 'Приблизить') +
-    tool(
-      'wide',
-      document.body.classList.contains('wide') ? Minimize : Maximize,
-      'Развернуть или свернуть область просмотра',
-    ) +
     '</div>';
   get('#player').innerHTML = editing
     ? `<div class="player row">${button('animate', factor ? 'Собрать' : 'Разобрать', 'sub')}<input type="range" min="0" max="100" aria-label="Разведение" value="${factor}" id="factor"><output>${factor} %</output></div>`
-    : '<div class="switch">' +
-      button('model', icon(Cuboid, 16) + '3D', three ? 'on' : '') +
-      button('photo', icon(Image, 16) + 'Фото', three ? '' : 'on') +
-      '</div>';
+    : '';
   sceneTools();
   [overview, editor, service][mode]();
   if (three) void load3D();
@@ -591,20 +615,23 @@ document.addEventListener('click', async (e) => {
   if (!target) return;
   const [action, arg] = target.dataset.action!.split(':');
   if (/^mode[012]$/.test(action)) {
+    const next = Number(action.at(-1));
+    if (mode === next && !photoMode) return;
+    cameraView.close();
     clearShot();
-    mode = Number(action.at(-1));
+    mode = next;
     solo = false;
     photoMode = false;
     spin = false;
     engine?.spin(false);
     if (mode === 1) {
-      isolated = rear(current);
-      if (!factor) factor = 75;
+      isolated = !target.classList.contains('tab') && rear(current);
+      if (!factor) factor = defaultSpread();
     }
     if (mode === 0) activeGroup = parts[current].group;
     query = '';
     zoom = 1;
-    document.body.classList.remove('collapsed', 'wide');
+    if (mode === 2) document.body.classList.remove('collapsed');
     panel.scrollTop = 0;
     draw();
 
@@ -643,6 +670,11 @@ document.addEventListener('click', async (e) => {
         get('.bg-toggle').focus();
       }
       break;
+    case 'camera':
+      palette(false);
+      if (cameraView.active()) cameraView.close();
+      else await cameraView.open();
+      break;
     case 'ar':
       await startAR();
       break;
@@ -669,11 +701,6 @@ document.addEventListener('click', async (e) => {
       solo = !solo;
       draw();
       break;
-    case 'wide':
-      document.body.classList.toggle('wide');
-      draw();
-      if (shot === 'all') requestAnimationFrame(() => engine?.reset());
-      break;
     case 'fallback':
       mode = 0;
       photoMode = true;
@@ -683,6 +710,7 @@ document.addEventListener('click', async (e) => {
     case 'photo':
     case 'model':
       clearShot();
+      cameraView.close();
       photoMode = action === 'photo';
       solo = false;
       zoom = 1;
@@ -715,16 +743,6 @@ document.addEventListener('click', async (e) => {
         get('[data-action=spin]')?.classList.remove('on');
       } else drawPhoto();
       break;
-    case 'plus':
-    case 'minus': {
-      const n = action === 'plus' ? 1.25 : 0.8;
-      if (!scene.hidden) engine?.zoom(1 / n);
-      else {
-        zoom = Math.min(3, Math.max(1, zoom * n));
-        drawPhoto();
-      }
-      break;
-    }
     case 'all':
     case 'rear':
       solo = false;
@@ -740,7 +758,7 @@ document.addEventListener('click', async (e) => {
       updateScene();
       break;
     case 'animate': {
-      factor = factor ? 0 : 75;
+      factor = factor ? 0 : defaultSpread();
       get('#player output').textContent = factor + ' %';
       document.querySelector<HTMLInputElement>('#factor')!.value = String(factor);
       target.textContent = factor ? 'Собрать' : 'Разобрать';
@@ -784,7 +802,7 @@ document.addEventListener('click', async (e) => {
       report();
       break;
     case 'help':
-      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие задаёт центр вращения, двойное приближает деталь. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
+      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие задаёт центр вращения, двойное приближает деталь. «Камера» накладывает модель на видео без привязки к полу и позволяет выбрать доступный объектив. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
  <p>REBOUND — вариант сменной передней и задней подвески с регулировкой отбоя. Для сравнения откройте «Сзади» и переключите подвеску. Отдельный ракурс «Демпфер» показывает рулевой узел.</p><p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
@@ -852,7 +870,7 @@ document.addEventListener('keydown', (e) => {
     }
     clearShot();
     solo = false;
-    document.body.classList.remove('wide', 'collapsed');
+    cameraView.close();
     spin = false;
     engine?.spin(false);
     draw();
@@ -861,7 +879,53 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') engine?.focus();
   if (e.code === 'KeyR') get('[data-action=reset]').click();
 });
-get('#grip').onclick = () => document.body.classList.toggle('collapsed');
+function updateDrawer() {
+  const grip = get('#grip');
+  const collapsed = document.body.classList.contains('collapsed');
+  grip.setAttribute('aria-expanded', String(!collapsed));
+  const title =
+    mode === 2
+      ? 'Сервис'
+      : 'Детали <b>(' + (mode === 1 && isolated ? ids.filter(rear).length : ids.length) + ')</b>';
+  grip.innerHTML = '<span>' + title + '</span>' + icon(collapsed ? ChevronUp : ChevronDown);
+}
+get('#drawer').insertAdjacentHTML('beforeend', logo);
+document.body.classList.toggle('collapsed', mode !== 2);
+get('#grip').onclick = () => {
+  document.body.classList.toggle('collapsed');
+  updateDrawer();
+};
+stage.addEventListener('click', (event) => {
+  if ((event.target as Element).closest('.ar-toggle')) cameraView.close();
+});
+function zoomPhoto(value: number) {
+  zoom = Math.min(3, Math.max(1, value));
+  drawPhoto();
+}
+photo.addEventListener(
+  'wheel',
+  (event) => {
+    event.preventDefault();
+    zoomPhoto(zoom * Math.exp(-event.deltaY * 0.002));
+  },
+  { passive: false },
+);
+let pinch = 0;
+const spacing = (touches: TouchList) =>
+  Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+photo.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) pinch = spacing(e.touches) / zoom;
+});
+photo.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length === 2 && pinch) {
+      e.preventDefault();
+      zoomPhoto(spacing(e.touches) / pinch);
+    }
+  },
+  { passive: false },
+);
 new ResizeObserver(drawPhoto).observe(photo);
 document.fonts.ready.then(drawPhoto);
 draw();

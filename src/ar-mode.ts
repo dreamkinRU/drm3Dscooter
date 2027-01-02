@@ -44,6 +44,7 @@ export function computeArTargetPoint(hit: Vec3Like, camPos: Vec3Like, minDist = 
 }
 
 export interface ArSessionOptions {
+  overlay?: HTMLElement;
   onStart?: () => void;
   onEnd?: () => void;
   onPlaced?: () => void;
@@ -103,7 +104,8 @@ export class ArSession {
     try {
       const session = await xr.requestSession('immersive-ar', {
         requiredFeatures: ['local-floor'],
-        optionalFeatures: ['hit-test'],
+        optionalFeatures: this.options.overlay ? ['hit-test', 'dom-overlay'] : ['hit-test'],
+        ...(this.options.overlay ? {domOverlay:{root:this.options.overlay}} : {}),
       });
       this.session = session;
       this.renderer.xr.enabled = true;

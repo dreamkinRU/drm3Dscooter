@@ -83,7 +83,7 @@ export function labels(host: HTMLElement, pick: (id: Id) => void, focus: () => v
       const active = id === selected;
       const bw = badge.offsetWidth,
         bh = badge.offsetHeight;
-      const margin = w < 650 ? 8 : 86,
+      const margin = w < 650 ? (!editing && y < 380 ? 61 : 8) : 86,
         limit = w - bw - (w < 650 ? 54 : 15);
       let [direction, dy] = placements[id] ?? [x < w / 2 ? -1 : 1, -70];
       if (rear && id === 'rear_wheel') {

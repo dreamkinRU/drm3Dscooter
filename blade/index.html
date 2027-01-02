@@ -8,7 +8,7 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff893d' d='M16 1 30 9 16 17 2 9Z M2 13 16 21 30 13V18L16 26 2 18Z'/%3E%3C/svg%3E"
     />
-    <title>Teverun Blade GT II · drm3Dscooter</title>
+    <title>Teverun Blade GT II · drm3Dblade</title>
   </head>
   <body>
     <header></header>
@@ -17,18 +17,24 @@
         <div class="grid"></div>
         <div class="floor"></div>
         <div id="photo"></div>
+        <video id="feed" autoplay playsinline muted hidden></video>
         <div id="scene" hidden></div>
         <div id="caption"></div>
         <div id="tools"></div>
         <div id="player"></div>
         <div id="picker"></div>
+        <div id="cameras" hidden>
+          <select aria-label="Камера"></select>
+          <button aria-label="Выключить камеру">×</button>
+        </div>
       </section>
       <aside aria-label="Панель деталей">
-        <button id="grip" aria-label="Свернуть или раскрыть панель"></button>
+        <div id="drawer"><button id="grip" aria-controls="panel"></button></div>
         <div id="panel"></div>
       </aside>
     </main>
     <footer></footer>
+    <div id="xr-overlay" hidden><button id="xr-camera">Сменить камеру · без привязки</button></div>
     <dialog></dialog>
     <div id="notice" role="status"></div>
     <script type="module" src="../src/blade/app.ts"></script>

@@ -51,6 +51,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     frame = 0,
     drawId = 0;
   let immersive = false;
+  let activeAR: ArSession | undefined;
+  let switchCamera = false;
   let pinned = false;
   function releasePivot() {
     pinned = false;
@@ -119,7 +121,13 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   });
   const facing = () => camera.position.clone().sub(orbit.target).normalize();
   function defaultDirection() {
-    return (onlyRear ? new T.Vector3(1, 0.32, -0.94) : new T.Vector3(0.69, 0.235, 1)).normalize();
+    return (
+      onlyRear
+        ? new T.Vector3(1, 0.32, -0.94)
+        : host.clientWidth < 650 && host.clientHeight > host.clientWidth * 1.6
+          ? new T.Vector3(1.7, 0.42, 1)
+          : new T.Vector3(0.69, 0.235, 1)
+    ).normalize();
   }
   // Fit transformed geometry into the area clear of the toolbars, keeping a stable orbit pivot.
   function fit(direction: T.Vector3, focus = false, animate = false) {
@@ -129,7 +137,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       w = host.clientWidth;
     const right = up.clone().cross(direction).normalize(),
       vertical = direction.clone().cross(right);
-    const horizontalMargin = w < 650 ? 34 : 82;
+    const horizontalMargin = w < 650 ? (h > w * 1.6 && !focus ? 44 : 34) : 82;
     const top = w < 650 ? 56 : 30,
       bottom = editor ? (w < 650 ? 56 : 94) : w < 650 ? 42 : 40;
     const yScale =
@@ -193,7 +201,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       h = host.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
-    const offset = editor ? (w < 650 ? 0 : 32) : w < 650 ? -7 : 5;
+    // Use the same projection in the catalogue and exploded view.
+    const offset = w < 650 ? -7 - (h > w * 1.6 ? h * 0.1 : 0) : 5;
     camera.setViewOffset(w, h, w < 650 ? 18 : 0, offset, w, h);
     renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio), Math.sqrt(3600000 / (w * h))));
     renderer.setSize(w, h, false);
@@ -236,7 +245,6 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     if (hit) pick(hit.object.parent!.name as Id);
   });
   canvas.ondblclick = focus;
-  let lastFactor = -1;
   function display(
     id: Id,
     rearOnly: boolean,
@@ -250,16 +258,12 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   ) {
     cancelAnimationFrame(frame);
     if (kit !== (root.userData.suspension === 'rebound')) setKit(kit);
+    const switching = !first && editor !== editing;
     const change =
-      first ||
-      shot !== preset ||
-      onlyRear !== rearOnly ||
-      editor !== editing ||
-      solo !== alone ||
-      (alone && selected !== id);
+      !switching &&
+      (first || shot !== preset || onlyRear !== rearOnly || solo !== alone || (alone && selected !== id));
+    if (switching) cancelAnimationFrame(flight);
     shot = preset;
-    const refit = change || (!manual && factor !== lastFactor);
-    lastFactor = factor;
     selected = id;
     onlyRear = rearOnly;
     editor = editing;
@@ -274,9 +278,9 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     }
     const initial = [...factors],
       start = performance.now();
-    if (first || change || refit) cancelAnimationFrame(flight);
+    if (change) cancelAnimationFrame(flight);
     ids.forEach((key) => (components[key].node.visible = solo ? key === id : !onlyRear || rear(key)));
-    const direction = change ? defaultDirection() : facing();
+    const direction = defaultDirection();
     function update(now: number) {
       let more = false;
       ids.forEach((key, i) => {
@@ -297,8 +301,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       });
       floor.visible = !onlyRear && !solo && factor === 0 && !more;
       renderer.shadowMap.needsUpdate = true;
-      if (pinned) alignPivot();
-      else if (refit && !manual) {
+      if (pinned && !switching && (animate || factor !== initial[ids.indexOf(selected)])) alignPivot();
+      else if (change && !manual) {
         if (shot === 'all') fit(direction);
         else closeup();
       }
@@ -329,7 +333,12 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   return {
     display,
     pivot,
-    async startAR(onError: (error: unknown) => void) {
+    stopAR() {
+      if (!activeAR) return;
+      switchCamera = true;
+      activeAR.stop();
+    },
+    async startAR(onError: (error: unknown) => void, overlay: HTMLElement, openCamera: () => void) {
       if (immersive) return false;
       const arCamera = new T.PerspectiveCamera(60, camera.aspect, 0.01, 40);
       arCamera.position.y = 1.5;
@@ -339,8 +348,11 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         // Blade geometry is already in metres. Match the native GLB/USDZ scale.
         targetHeight: new T.Box3().setFromObject(root).getSize(new T.Vector3()).y,
         onError,
+        overlay: navigator.mediaDevices ? overlay : undefined,
         onStart() {
           immersive = true;
+          activeAR = session;
+          overlay.hidden = false;
           cancelAnimationFrame(turn);
           cancelAnimationFrame(flight);
           cancelAnimationFrame(frame);
@@ -349,12 +361,18 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         },
         onEnd() {
           immersive = false;
+          activeAR = undefined;
+          overlay.hidden = true;
           orbit.enabled = root.visible = true;
           floor.visible = showFloor;
           renderer.shadowMap.enabled = shadows;
           renderer.shadowMap.needsUpdate = true;
           resize();
           spin(auto);
+          if (switchCamera) {
+            switchCamera = false;
+            openCamera();
+          }
         },
       });
       return session.start();
@@ -372,15 +390,6 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       const n = facing();
       const direction = Math.abs(n.z) > 0.999 ? -Math.sign(n.z) : n.z < 0 ? -1 : 1;
       fit(new T.Vector3(0, 0, direction));
-    },
-    zoom(n: number) {
-      manual = true;
-      cancelAnimationFrame(flight);
-      const pos = camera.position.sub(orbit.target);
-      pos
-        .setLength(T.MathUtils.clamp(pos.length() * n, orbit.minDistance, orbit.maxDistance))
-        .add(orbit.target);
-      orbit.update();
     },
     async exportGLB() {
       const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
