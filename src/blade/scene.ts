@@ -54,22 +54,58 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   let activeAR: ArSession | undefined;
   let switchCamera = false;
   let pinned = false;
+  let allLabels = false,
+    picked = false;
+  const pivotPoint = new T.Vector3();
+  const partCenter = () =>
+    components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()));
+  const previousRotation = camera.quaternion.clone();
+  // OrbitControls always looks at its target. Translate both points by the
+  // difference between rotation about that target and about the off-axis part.
+  orbit.addEventListener('change', () => {
+    if (pinned && !previousRotation.equals(camera.quaternion)) {
+      const turn = camera.quaternion.clone().multiply(previousRotation.clone().invert());
+      const delta = pivotPoint.clone().sub(orbit.target);
+      delta.sub(delta.clone().applyQuaternion(turn));
+      camera.position.add(delta);
+      orbit.target.add(delta);
+    }
+    previousRotation.copy(camera.quaternion);
+    invalidate();
+  });
+  const highlights = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>();
+  function renderSelection() {
+    const originals = new Map<T.Mesh, T.MeshStandardMaterial>();
+    if (picked)
+      for (const child of components[selected].node.children) {
+        const mesh = child as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+        const base = mesh.material;
+        let tint = highlights.get(base);
+        if (!tint) {
+          tint = base.clone();
+          tint.emissive.add(new T.Color(0x9b4916));
+          highlights.set(base, tint);
+        }
+        originals.set(mesh, base);
+        mesh.material = tint;
+      }
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      originals.forEach((base, mesh) => (mesh.material = base));
+    }
+  }
   function releasePivot() {
     pinned = false;
     orbit.zoomToCursor = true;
-  }
-  function alignPivot() {
-    const center = components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()));
-    camera.position.sub(orbit.target).add(center);
-    orbit.target.copy(center);
-    orbit.update();
-    invalidate();
   }
   function pivot() {
     cancelAnimationFrame(flight);
     manual = pinned = true;
     orbit.zoomToCursor = false;
-    alignPivot();
+    pivotPoint.copy(partCenter());
+    previousRotation.copy(camera.quaternion);
+    invalidate();
   }
   let shot = 'all';
   function closeup() {
@@ -87,8 +123,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   function draw() {
     drawId = 0;
     if (immersive || !host.clientWidth || !host.clientHeight) return;
-    renderer.render(scene, camera);
-    annotate(selected, solo, onlyRear, editor, factors[ids.indexOf('rear_wheel')], (id) => {
+    renderSelection();
+    annotate(picked ? selected : null, allLabels, (id) => {
       const anchor = bounds[id].getCenter(new T.Vector3());
       if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
       if (id === 'handlebar') anchor.set(0, 0.024, 0);
@@ -98,13 +134,14 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       if (id === 'front_wheel' || id === 'rear_wheel')
         anchor.set(0, -0.105, Math.sign(camera.position.z) * 0.044);
       if (id === 'rear_drive_arm' || id === 'swingarm') anchor.set(0.137, 0.046, 0);
-      return components[id].node.localToWorld(anchor).project(camera);
+      const p = components[id].node.localToWorld(anchor).project(camera);
+      return { x: ((1 + p.x) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2 };
     });
   }
   function invalidate() {
     if (!drawId) drawId = requestAnimationFrame(draw);
   }
-  orbit.addEventListener('change', invalidate);
+
   orbit.addEventListener('start', () => {
     cancelAnimationFrame(flight);
   });
@@ -202,7 +239,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     if (!w || !h) return;
     camera.aspect = w / h;
     // Use the same projection in the catalogue and exploded view.
-    const offset = w < 650 ? -7 - (h > w * 1.6 ? h * 0.1 : 0) : 5;
+    const offset = w < 650 ? 0 : 5;
     camera.setViewOffset(w, h, w < 650 ? 18 : 0, offset, w, h);
     renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio), Math.sqrt(3600000 / (w * h))));
     renderer.setSize(w, h, false);
@@ -233,7 +270,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     pointers.delete(e.pointerId);
   });
   canvas.addEventListener('click', (e) => {
-    // The first click recentres the view. A second hit test would pick a different part.
+    // The second click is handled by the explicit double-click zoom.
     if (!start || e.detail > 1 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
     start = undefined;
     const b = canvas.getBoundingClientRect();
@@ -255,11 +292,17 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     alone = false,
     preset = 'all',
     kit = false,
+    showAll = false,
+    hasSelection = false,
+    choosing = false,
   ) {
+    allLabels = showAll;
+    picked = hasSelection;
     cancelAnimationFrame(frame);
     if (kit !== (root.userData.suspension === 'rebound')) setKit(kit);
     const switching = !first && editor !== editing;
     const change =
+      !(choosing && !first) &&
       !switching &&
       (first || shot !== preset || onlyRear !== rearOnly || solo !== alone || (alone && selected !== id));
     if (switching) cancelAnimationFrame(flight);
@@ -301,8 +344,15 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       });
       floor.visible = !onlyRear && !solo && factor === 0 && !more;
       renderer.shadowMap.needsUpdate = true;
-      if (pinned && !switching && (animate || factor !== initial[ids.indexOf(selected)])) alignPivot();
-      else if (change && !manual) {
+      if (pinned) {
+        const center = partCenter();
+        if (!switching && !choosing) {
+          const motion = center.clone().sub(pivotPoint);
+          camera.position.add(motion);
+          orbit.target.add(motion);
+        }
+        pivotPoint.copy(center);
+      } else if (change && !manual) {
         if (shot === 'all') fit(direction);
         else closeup();
       }

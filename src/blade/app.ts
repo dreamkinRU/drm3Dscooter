@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter';
 import './style.css';
 import {
-  Box,
+  Ellipsis,
   Focus,
   Camera,
   ChevronUp,
@@ -27,6 +27,7 @@ import {
   createElement,
   type IconNode,
 } from 'lucide';
+import { labels as createLabels, numberOf } from './labels';
 import { createCameraView } from './camera';
 import { backgrounds, isBackground, type Background } from './background';
 import { arControl, android, showQR } from './ar';
@@ -54,6 +55,9 @@ const modes = ['3D модель', 'Схема', 'Сервис'];
 const key = 'drm.blade-gt-ii.v1';
 type RecordBook = {
   adjustable?: boolean;
+  spread?: number;
+  lastOpen?: number;
+  labels?: boolean;
   background?: Background;
   settings: Settings;
   notes: Partial<Record<Id, string>>;
@@ -181,15 +185,21 @@ let shot =
     ? hash.get('shot')!
     : 'all';
 if (shot !== 'all' && !hash.has('part')) current = shot === 'tail' ? 'rear_suspension' : 'damper';
-const defaultSpread = () => (innerWidth <= 800 ? 50 : 75);
+const requestedSpread = Number(hash.get('spread') ?? book.spread ?? 50);
+let picked = hash.has('part') && hash.get('selected') !== '0',
+  choosing = false;
 let isolated = hash.get('scope') === 'all' ? false : rear(current),
-  factor =
-    Math.min(100, Math.max(0, Number(hash.get('spread') ?? defaultSpread()))) ||
-    (hash.get('spread') === '0' ? 0 : 75),
-  labels = shot === 'all',
+  factor = Number.isFinite(requestedSpread) ? Math.min(100, Math.max(0, requestedSpread)) : 50,
+  labels = book.labels ?? false,
   zoom = 1,
   query = '',
   activeGroup = parts[current].group as number;
+function rememberSpread() {
+  book.spread = factor;
+  if (factor > 0) book.lastOpen = factor;
+  save();
+  updateLink();
+}
 let engine: ReturnType<typeof createScene> | undefined,
   loading = false;
 const button = (action: string, text: string, css = 'btn', title = '') =>
@@ -197,7 +207,7 @@ const button = (action: string, text: string, css = 'btn', title = '') =>
 const tool = (a: string, i: IconNode, t: string, on = false) =>
   button(a, icon(i, 20), 'tool' + (on ? ' on' : ''), t);
 const selectPart = (list: Id[]) =>
-  `<select aria-label="Деталь" id="part">${list.map((id) => `<option value="${id}" ${id === current ? 'selected' : ''}>${parts[id].name}</option>`).join('')}</select>`;
+  `<select aria-label="Деталь" id="part">${list.map((id) => `<option value="${id}" ${id === current ? 'selected' : ''}>${numberOf(id)} · ${parts[id].name}</option>`).join('')}</select>`;
 function updateScene(animate = false) {
   const editor = mode === 1;
   engine?.display(
@@ -210,6 +220,9 @@ function updateScene(animate = false) {
     solo,
     shot,
     adjustable,
+    labels,
+    picked,
+    choosing,
   );
 }
 async function load3D() {
@@ -247,6 +260,7 @@ async function load3D() {
     loading = false;
   }
 }
+let photoAnchor = current;
 function drawPhoto() {
   const w = photo.clientWidth,
     h = photo.clientHeight;
@@ -254,62 +268,15 @@ function drawPhoto() {
   const compact = w < 620;
   const space = compact ? 58 : 0;
   const scale = Math.min((w - (compact ? 0 : 112)) / 512, (h - space) / 640) * zoom;
-  const [cx, cy] = parts[current].point;
+  const [cx, cy] = parts[photoAnchor].point;
   const left = (w - scale * 512) / 2 + (256 - cx) * scale * (1 - 1 / zoom);
   const top = space * 0.78 + (h - space - scale * 640) / 2 + (320 - cy) * scale * (1 - 1 / zoom);
-  const marks: Id[] = ['handlebar', 'front_light', 'stem', 'deck', 'rear_wheel', 'front_wheel'];
-  const points =
-    labels && zoom === 1
-      ? [
-          ...marks.filter(
-            (k) => parts[k].group !== parts[current].group || k === current || marks.includes(current),
-          ),
-          current,
-        ]
-      : [current];
   photo.innerHTML = `<img draggable="false" alt="Teverun Blade GT II" src="${scooter}" style="width:${512 * scale}px;left:${left}px;top:${top}px">`;
-  const spots = [...new Set(points)].filter(
-    (k) => !compact || k === current || ['stem', 'deck', 'front_wheel'].includes(k),
-  );
-  // Keep the text within the viewport while anchoring the line to the actual photo.
-  for (const id of spots) {
-    const [px, py] = parts[id].point,
-      x = left + scale * px,
-      y = top + scale * py;
-    const selected = id === current,
-      dir = px < 300 ? -1 : 1;
-    const label = document.createElement('button');
-    label.className = 'label' + (selected ? ' on' : '') + (labels ? '' : ' pin');
-    label.dataset.action = 'part:' + id;
-    label.setAttribute('aria-label', parts[id].name);
-    if (labels) label.textContent = parts[id].name;
-    photo.append(label);
-    const gap = compact ? 22 : Math.min(96, w * 0.12);
-    const lx = labels
-      ? Math.max(
-          compact ? 60 : 76,
-          Math.min(
-            w - label.offsetWidth - (compact ? 50 : 10),
-            x + dir * gap - (dir < 0 ? label.offsetWidth : 0),
-          ),
-        )
-      : x - label.offsetWidth / 2;
-    const ly = labels
-      ? Math.max(
-          compact ? 60 : 34,
-          Math.min(h - 40, y + (id === 'handlebar' ? 1 : -1) * scale * (id === 'deck' ? 85 : 54)),
-        )
-      : y;
-    label.style.left = lx + 'px';
-    label.style.top = ly + 'px';
-    if (!labels) continue;
-    const end = lx + (dir < 0 ? label.offsetWidth : 0);
-    const color = selected ? '#ff8b3c' : '#b4beca';
-    photo.insertAdjacentHTML(
-      'afterbegin',
-      `<svg width="${w}" height="${h}"><path d="M${x} ${y} L${x + (end - x) * 0.6} ${ly} H${end}" fill="none" stroke="${color}" stroke-width="${selected ? 1.8 : 1.15}"/><circle cx="${x}" cy="${y}" r="${selected ? 11 : 7}" fill="${color}" fill-opacity=".26" stroke="${color}"/><circle cx="${x}" cy="${y}" r="${selected ? 5 : 3}" fill="${selected ? color : 'white'}" stroke="white"/></svg>`,
-    );
-  }
+  const annotate = createLabels(photo, choose);
+  annotate(picked ? current : null, labels, (id) => ({
+    x: left + scale * parts[id].point[0],
+    y: top + scale * parts[id].point[1],
+  }));
   photo.onclick = (e) => {
     if ((e.target as Element).closest('button')) return;
     const b = photo.getBoundingClientRect();
@@ -329,10 +296,11 @@ function list() {
       const matches = ids.filter(
         (id) =>
           parts[id].group === g &&
-          [parts[id].name, id, name, ...Object.values(parts[id].specs)]
-            .join(' ')
-            .toLowerCase()
-            .includes(q),
+          (String(numberOf(id)) === q ||
+            [parts[id].name, id, name, ...Object.values(parts[id].specs)]
+              .join(' ')
+              .toLowerCase()
+              .includes(q)),
       );
       const open = !!q || g === activeGroup;
       return !matches.length
@@ -352,7 +320,9 @@ function list() {
                   .map((id) =>
                     button(
                       'part:' + id,
-                      icon(Box, 16) +
+                      '<span class="part-number">' +
+                        numberOf(id) +
+                        '</span>' +
                         parts[id].name +
                         grow +
                         (book.notes[id] ? icon(NotebookPen, 14) : ''),
@@ -470,6 +440,7 @@ function updateLink() {
   const url = new URL(location.href);
   url.hash = new URLSearchParams({
     part: current,
+    ...(!picked ? { selected: '0' } : {}),
     bg: background,
     kit: adjustable ? 'rebound' : 'standard',
     ...(shot !== 'all' ? { shot } : {}),
@@ -478,6 +449,64 @@ function updateLink() {
     ...(solo ? { solo: '1' } : {}),
   }).toString();
   history.replaceState(null, '', url);
+}
+function resetView() {
+  closeTools();
+  if (shot !== 'all' || solo || isolated) {
+    solo = isolated = false;
+    clearShot();
+    draw();
+  }
+  zoom = 1;
+  if (!scene.hidden) {
+    engine?.reset();
+    spin = false;
+    engine?.spin(false);
+    get('[data-action=spin]')?.classList.remove('on');
+  } else drawPhoto();
+}
+function closeTools() {
+  get('#view-menu').hidden = true;
+  get('#view-menu').replaceChildren();
+  document
+    .querySelectorAll('.rail [aria-expanded]')
+    .forEach((el) => el.setAttribute('aria-expanded', 'false'));
+}
+function drawTools(three: boolean) {
+  const item = (action: string, image: IconNode, title: string, on = false) =>
+    button(action, icon(image, 18) + title, 'view-item' + (on ? ' on' : ''));
+  get('#tools').innerHTML =
+    '<div class="rail">' +
+    item('labels', Tags, 'Метки', labels) +
+    item('views', ArrowLeftRight, 'Ракурс') +
+    item('more', Ellipsis, 'Ещё') +
+    '</div><div id="view-menu" hidden></div>';
+  get('.rail [data-action=labels]').setAttribute('aria-pressed', String(labels));
+  for (const name of ['views', 'more']) {
+    const trigger = get('.rail [data-action=' + name + ']');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', 'view-menu');
+    trigger.onclick = () => {
+      const open = trigger.getAttribute('aria-expanded') === 'true';
+      closeTools();
+      if (open) return;
+      const menu = get('#view-menu');
+      menu.innerHTML =
+        name === 'views'
+          ? item('reset', Scan, 'Общий вид') +
+            item('side', ArrowLeftRight, 'Вид сбоку') +
+            (mode === 0 ? item('shot:damper', Focus, 'Демпфер') + item('shot:tail', Focus, 'Сзади') : '')
+          : (three
+              ? item('focus', Focus, 'Приблизить деталь') +
+                item('solo', BoxSelect, solo ? 'Показать сборку' : 'Только деталь', solo) +
+                item('spin', Orbit, spin ? 'Остановить' : 'Автовращение', spin)
+              : '') +
+            item('link', Link2, 'Скопировать ссылку') +
+            item('help', NotebookPen, 'Помощь');
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+    };
+  }
 }
 function draw() {
   panel.classList.remove('searching');
@@ -529,18 +558,9 @@ function draw() {
   scene.hidden = !three;
   stage.classList.toggle('macro', shot !== 'all');
   stage.classList.toggle('three', three);
-  stage.classList.toggle('no-labels', !labels);
-  get('#tools').innerHTML =
-    '<div class="rail">' +
-    (three
-      ? tool('focus', Focus, 'Приблизить деталь') +
-        tool('solo', BoxSelect, solo ? 'Показать сборку' : 'Показать только деталь', solo) +
-        tool('spin', Orbit, 'Автовращение', spin) +
-        tool('side', ArrowLeftRight, 'Вид сбоку · нажмите ещё раз для смены стороны')
-      : '') +
-    tool('labels', Tags, 'Подписи', labels) +
-    tool('reset', Scan, 'Сбросить вид') +
-    '</div>';
+  if (labels && picked)
+    get('#caption .small').textContent = numberOf(current) + ' · ' + parts[current].name;
+  drawTools(three);
   get('#player').innerHTML = editing
     ? `<div class="player row">${button('animate', factor ? 'Собрать' : 'Разобрать', 'sub')}<input type="range" min="0" max="100" aria-label="Разведение" value="${factor}" id="factor"><output>${factor} %</output></div>`
     : '';
@@ -554,20 +574,17 @@ function draw() {
   }
 }
 function clearShot() {
-  if (shot !== 'all') labels = true;
   shot = 'all';
 }
 function choose(id: Id) {
   current = id;
   activeGroup = parts[id].group;
-  zoom = 1;
   if (mode === 0) query = '';
   if (!rear(id)) isolated = false;
-  if (mode === 0 && !photoMode && ['controller', 'battery_pack'].includes(id)) {
-    clearShot();
-    solo = true;
-  }
+  picked = true;
+  choosing = true;
   draw();
+  choosing = false;
   if (!scene.hidden) {
     if (engine) engine.pivot();
     else pendingPivot = true;
@@ -612,6 +629,7 @@ function report() {
 document.addEventListener('click', async (e) => {
   const target = (e.target as Element).closest<HTMLElement>('[data-action]');
   if (!(e.target as Element).closest('#picker')) palette(false);
+  if (!target || !['views', 'more'].includes(target.dataset.action!)) closeTools();
   if (!target) return;
   const [action, arg] = target.dataset.action!.split(':');
   if (/^mode[012]$/.test(action)) {
@@ -626,7 +644,6 @@ document.addEventListener('click', async (e) => {
     engine?.spin(false);
     if (mode === 1) {
       isolated = !target.classList.contains('tab') && rear(current);
-      if (!factor) factor = defaultSpread();
     }
     if (mode === 0) activeGroup = parts[current].group;
     query = '';
@@ -648,10 +665,11 @@ document.addEventListener('click', async (e) => {
       draw();
       break;
     case 'shot':
+      cameraView.close();
       shot = arg;
       photoMode = solo = spin = false;
       engine?.spin(false);
-      labels = shot === 'all';
+      picked = shot !== 'all';
       query = '';
       if (shot !== 'all') current = shot === 'tail' ? 'rear_suspension' : 'damper';
       activeGroup = parts[current].group;
@@ -682,7 +700,8 @@ document.addEventListener('click', async (e) => {
       engine?.focus();
       break;
     case 'side':
-      if (shot !== 'all') {
+      if (shot !== 'all' || photoMode) {
+        photoMode = false;
         clearShot();
         draw();
       }
@@ -717,7 +736,6 @@ document.addEventListener('click', async (e) => {
       draw();
       break;
     case 'part':
-      clearShot();
       solo = false;
       choose(arg as Id);
       break;
@@ -727,21 +745,12 @@ document.addEventListener('click', async (e) => {
       overview();
       break;
     case 'labels':
-      labels = !labels;
+      labels = book.labels = !labels;
+      save();
       draw();
       break;
     case 'reset':
-      if (shot !== 'all') {
-        clearShot();
-        draw();
-      }
-      zoom = 1;
-      if (!scene.hidden) {
-        engine?.reset();
-        spin = false;
-        engine?.spin(false);
-        get('[data-action=spin]')?.classList.remove('on');
-      } else drawPhoto();
+      resetView();
       break;
     case 'all':
     case 'rear':
@@ -758,11 +767,12 @@ document.addEventListener('click', async (e) => {
       updateScene();
       break;
     case 'animate': {
-      factor = factor ? 0 : defaultSpread();
+      if (factor) book.lastOpen = factor;
+      factor = factor ? 0 : book.lastOpen || 50;
       get('#player output').textContent = factor + ' %';
       document.querySelector<HTMLInputElement>('#factor')!.value = String(factor);
       target.textContent = factor ? 'Собрать' : 'Разобрать';
-      updateLink();
+      rememberSpread();
       updateScene(true);
       break;
     }
@@ -802,7 +812,7 @@ document.addEventListener('click', async (e) => {
       report();
       break;
     case 'help':
-      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие задаёт центр вращения, двойное приближает деталь. «Камера» накладывает модель на видео без привязки к полу и позволяет выбрать доступный объектив. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
+      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие выделяет деталь без перемещения камеры. Вращение идёт вокруг неё. Двойное нажатие приближает. «Метки» показывает номера всех деталей. Номера соответствуют списку внизу. «Камера» накладывает модель на видео без привязки к полу и позволяет выбрать доступный объектив. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
  <p>REBOUND — вариант сменной передней и задней подвески с регулировкой отбоя. Для сравнения откройте «Сзади» и переключите подвеску. Отдельный ракурс «Демпфер» показывает рулевой узел.</p><p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
@@ -845,7 +855,7 @@ panel.addEventListener('change', (e) => {
     updateScene();
   }
 });
-get('#player').onchange = updateLink;
+get('#player').onchange = rememberSpread;
 get('#player').oninput = (e) => {
   if ((e.target as HTMLElement).id !== 'factor') return;
   factor = Number((e.target as HTMLInputElement).value);
@@ -863,6 +873,10 @@ document.addEventListener('keydown', (e) => {
   )
     return;
   if (e.key === 'Escape') {
+    if (!get('#view-menu').hidden) {
+      closeTools();
+      return;
+    }
     if (!get('.palette').hidden) {
       palette(false);
       get('.bg-toggle').focus();
@@ -877,7 +891,7 @@ document.addEventListener('keydown', (e) => {
     engine?.reset();
   }
   if (e.code === 'KeyF') engine?.focus();
-  if (e.code === 'KeyR') get('[data-action=reset]').click();
+  if (e.code === 'KeyR') resetView();
 });
 function updateDrawer() {
   const grip = get('#grip');
@@ -899,6 +913,7 @@ stage.addEventListener('click', (event) => {
   if ((event.target as Element).closest('.ar-toggle')) cameraView.close();
 });
 function zoomPhoto(value: number) {
+  if (zoom === 1) photoAnchor = current;
   zoom = Math.min(3, Math.max(1, value));
   drawPhoto();
 }
