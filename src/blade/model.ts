@@ -13,7 +13,6 @@ import {
   satin,
   glass,
   tail,
-  deckLogo,
   powderCoat,
   white,
   blue,
@@ -43,7 +42,6 @@ export function buildModel() {
     return a;
   }
   const rubber = tyre(),
-    mat = grip(),
     branding = decal('B L A D E   G T   I I');
   for (const s of [-1, 1]) {
     const front = s > 0,
@@ -109,13 +107,24 @@ export function buildModel() {
   deck.box([698, 91, 226], [0, 0, 0], paint, 10);
   deck.box([706, 10, 233], [0, -44, 0], trim, 4);
   deck.box([714, 9, 241], [0, 46, 0], cap, 4);
-  deck.box([700, 5, 229], [0, 52, 0], soft);
-  mat.roughness = 0.76;
-  mat.normalScale.set(0.5, 0.5);
-  const pad = deck.mesh(new T.PlaneGeometry(679, 213), mat, [0, 54.7, 0]);
-  pad.rotation.x = -pi / 2;
-  const nameplate = deck.mesh(new T.PlaneGeometry(228, 47), deckLogo(), [0, 55, 0]);
-  nameplate.rotation.set(-pi / 2, 0, pi);
+  // Replace the flat top of the rounded rubber block, keeping its bevel and underside.
+  // Stacking a pad and a separate decal here causes depth flicker at viewing distance.
+  const width = 700,
+    depth = 229,
+    thickness = 5,
+    bevel = 2;
+  const pad = deck.box([width, thickness, depth], [0, 52, 0], soft, bevel);
+  const position = pad.geometry.getAttribute('position');
+  const onTop = (i: number) => position.getY(i) === thickness / 2;
+  const rim: number[] = [];
+  for (let i = 0; i < position.count; i += 3) {
+    if (onTop(i) && onTop(i + 1) && onTop(i + 2)) continue;
+    rim.push(i, i + 1, i + 2);
+  }
+  pad.geometry.setIndex(rim);
+  const top = new T.PlaneGeometry(width - 2 * bevel, depth - 2 * bevel);
+  const rubberTop = grip(top.parameters.width, top.parameters.height);
+  deck.mesh(top, rubberTop, [0, pad.position.y + thickness / 2, 0]).rotation.x = -pi / 2;
   for (const s of [-1, 1]) {
     deck.box([684, 7, 5], [0, 12, 113 * s], trim);
     for (const d of [-1, 1]) deck.box([161, 2, 5], [193 * d, 12, 115 * s], satin);

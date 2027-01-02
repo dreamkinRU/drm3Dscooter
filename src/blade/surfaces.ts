@@ -133,8 +133,7 @@ export function tyre() {
   }
   return rubber;
 }
-export function deckLogo() {
-  const c = canvas(1024, 216);
+function deckLogo(c: CanvasRenderingContext2D) {
   c.translate(42, 14);
   c.transform(1, 0, -0.17, 1, 0, 0);
   // Angular moulded lettering. Each glyph uses the same cut corners as the pad.
@@ -179,13 +178,9 @@ export function deckLogo() {
     c.fill('evenodd');
     c.translate(132, 0);
   });
-  const mat = finish('Deck lettering', 0xffffff, 0.07, 0.59);
-  mat.map = map(c, true);
-  mat.alphaTest = 0.36;
-  return mat;
 }
 
-export function grip() {
+export function grip(width: number, depth: number) {
   const ctx = canvas(1536, 512);
   ctx.fillStyle = '#eee';
   ctx.fillRect(0, 0, 1536, 512);
@@ -218,7 +213,21 @@ export function grip() {
     }
     ctx.restore();
   }
-  return relief(ctx, 39, 0.3);
+  const mat = relief(ctx, 39, 0.3);
+  mat.name = 'Blade GT grip';
+  mat.roughness = 0.76;
+  mat.normalScale.set(0.5, 0.5);
+  // Paint directly onto opaque rubber so mipmaps filter fine strokes instead of
+  // switching pixels on and off at an alpha-test threshold. Keep relief independent.
+  const color = canvas(3072, 1024);
+  color.drawImage(mat.map!.image, 0, 0, color.canvas.width, color.canvas.height);
+  color.translate(color.canvas.width / 2, color.canvas.height / 2);
+  color.scale((-228 * color.canvas.width) / (width * 1024), (-47 * color.canvas.height) / (depth * 216));
+  color.translate(-512, -108);
+  deckLogo(color);
+  mat.map!.image = color.canvas;
+  mat.map!.anisotropy = 16;
+  return mat;
 }
 
 // A fine, non-periodic-looking powder coat on cast parts. Keep the same UV scale
