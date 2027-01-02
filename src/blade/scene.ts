@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { ArSession } from '../ar-mode';
 import { buildModel } from './model';
 import { studio } from './studio';
 import { labels } from './labels';
@@ -21,7 +22,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   const canvas = renderer.domElement;
   canvas.setAttribute(
     'aria-label',
-    'Вращайте модель, выберите компонент. Двойное нажатие приближает деталь.',
+    'Нажмите на деталь, чтобы вращать вокруг неё. Двойное нажатие приближает деталь.',
   );
   host.append(canvas);
   const orbit = new OrbitControls(camera, canvas);
@@ -49,6 +50,25 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     flight = 0,
     frame = 0,
     drawId = 0;
+  let immersive = false;
+  let pinned = false;
+  function releasePivot() {
+    pinned = false;
+    orbit.zoomToCursor = true;
+  }
+  function alignPivot() {
+    const center = components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()));
+    camera.position.sub(orbit.target).add(center);
+    orbit.target.copy(center);
+    orbit.update();
+    invalidate();
+  }
+  function pivot() {
+    cancelAnimationFrame(flight);
+    manual = pinned = true;
+    orbit.zoomToCursor = false;
+    alignPivot();
+  }
   let shot = 'all';
   function closeup() {
     cancelAnimationFrame(flight);
@@ -64,7 +84,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   const factors = ids.map(() => 0);
   function draw() {
     drawId = 0;
-    if (!host.clientWidth || !host.clientHeight) return;
+    if (immersive || !host.clientWidth || !host.clientHeight) return;
     renderer.render(scene, camera);
     annotate(selected, solo, onlyRear, editor, factors[ids.indexOf('rear_wheel')], (id) => {
       const anchor = bounds[id].getCenter(new T.Vector3());
@@ -94,7 +114,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     { passive: true },
   );
   canvas.addEventListener('pointermove', (e) => {
-    if (e.buttons) manual = true;
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) start = undefined;
+    if (e.buttons && !start) manual = true;
   });
   const facing = () => camera.position.clone().sub(orbit.target).normalize();
   function defaultDirection() {
@@ -134,7 +155,9 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         }
       }
     }
-    const center = box.getCenter(new T.Vector3());
+    const center = focus
+      ? components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()))
+      : box.getCenter(new T.Vector3());
     let distance = 0.08;
     for (const p of points) {
       p.sub(center);
@@ -160,10 +183,12 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     move(now);
   }
   function reset() {
+    releasePivot();
     manual = false;
     fit(defaultDirection());
   }
   function resize() {
+    if (immersive) return;
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
@@ -180,7 +205,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   }
   new ResizeObserver(resize).observe(host);
   function focus() {
-    manual = true;
+    pivot();
     fit(facing(), true, true);
   }
 
@@ -197,7 +222,11 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   });
   canvas.addEventListener('pointerup', (e) => {
     pointers.delete(e.pointerId);
-    if (!start || start.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 5) return;
+  });
+  canvas.addEventListener('click', (e) => {
+    // The first click recentres the view. A second hit test would pick a different part.
+    if (!start || e.detail > 1 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
+    start = undefined;
     const b = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2),
@@ -237,6 +266,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     solo = alone;
 
     if (change) {
+      releasePivot();
       first = true;
       resize();
       first = false;
@@ -267,7 +297,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       });
       floor.visible = !onlyRear && !solo && factor === 0 && !more;
       renderer.shadowMap.needsUpdate = true;
-      if (refit && !manual) {
+      if (pinned) alignPivot();
+      else if (refit && !manual) {
         if (shot === 'all') fit(direction);
         else closeup();
       }
@@ -281,7 +312,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     auto = enabled;
     let last = performance.now();
     function tick(now: number) {
-      if (!auto) return;
+      if (!auto || immersive) return;
       if (host.clientWidth && !document.hidden && !pointers.size) {
         const delta = Math.min(0.05, (now - last) / 1000);
         camera.position
@@ -297,6 +328,37 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   }
   return {
     display,
+    pivot,
+    async startAR(onError: (error: unknown) => void) {
+      if (immersive) return false;
+      const arCamera = new T.PerspectiveCamera(60, camera.aspect, 0.01, 40);
+      arCamera.position.y = 1.5;
+      const showFloor = floor.visible;
+      const shadows = renderer.shadowMap.enabled;
+      const session = new ArSession(renderer, scene, arCamera, () => root, {
+        // Blade geometry is already in metres. Match the native GLB/USDZ scale.
+        targetHeight: new T.Box3().setFromObject(root).getSize(new T.Vector3()).y,
+        onError,
+        onStart() {
+          immersive = true;
+          cancelAnimationFrame(turn);
+          cancelAnimationFrame(flight);
+          cancelAnimationFrame(frame);
+          orbit.enabled = false;
+          root.visible = floor.visible = renderer.shadowMap.enabled = false;
+        },
+        onEnd() {
+          immersive = false;
+          orbit.enabled = root.visible = true;
+          floor.visible = showFloor;
+          renderer.shadowMap.enabled = shadows;
+          renderer.shadowMap.needsUpdate = true;
+          resize();
+          spin(auto);
+        },
+      });
+      return session.start();
+    },
     reset,
     focus,
     spin,
@@ -305,6 +367,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       invalidate();
     },
     side() {
+      releasePivot();
       manual = false;
       const n = facing();
       const direction = Math.abs(n.z) > 0.999 ? -Math.sign(n.z) : n.z < 0 ? -1 : 1;

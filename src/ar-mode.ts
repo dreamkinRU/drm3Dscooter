@@ -3,23 +3,7 @@ import * as THREE from 'three';
 /** Целевая высота модели в AR (м): типичный электросамокат ~1.1–1.2 м. */
 export const AR_TARGET_HEIGHT_M = 0.6;
 
-/** Минимальный интерфейс WebXR, чтобы checkArSupport был тестируемым без браузера. */
-export interface XrLike {
-  isSessionSupported?: (mode: XRSessionMode) => Promise<boolean>;
-  requestSession?: (mode: XRSessionMode, init?: XRSessionInit) => Promise<XRSession>;
-}
-
-/** Проверка поддержки immersive-ar. По умолчанию берём navigator.xr; параметр — для unit-тестов. */
-export async function checkArSupport(
-  xr: XrLike | null | undefined = (navigator as Navigator & { xr?: XrLike }).xr,
-): Promise<boolean> {
-  if (!xr?.isSessionSupported) return false;
-  try {
-    return await xr.isSessionSupported('immersive-ar');
-  } catch {
-    return false;
-  }
-}
+export { checkArSupport, type XrLike } from './ar-support';
 
 /**
  * Масштаб и смещение внутренней группы: модель высотой targetHeight ставится основанием на «пол» (y=0),
@@ -63,24 +47,24 @@ export interface ArSessionOptions {
   onStart?: () => void;
   onEnd?: () => void;
   onPlaced?: () => void;
+  onError?: (error: unknown) => void;
   targetHeight?: number;
 }
 
 /**
  * AR-сессия WebXR (immersive-ar, local-floor + hit-test): reticle в точке попадания по полу,
  * по tap текущая модель ставится в реальном масштабе (высота ~1.15 м), повторный tap переносит.
- * Рендер идёт через session.requestAnimationFrame (требование WebXR), а не через основной rAF.
+ * Рендер синхронизирован с XR-кадрами Three.js.
  */
 export class ArSession {
   private session: XRSession | null = null;
   private hitTestSource: XRHitTestSource | null = null;
-  private pendingTransientSource: XRTransientInputHitTestSource | null = null;
   private readonly reticle: THREE.Mesh;
   private placed: THREE.Group | null = null;
   private inner: THREE.Group | null = null;
+  private readonly modelCenter = new THREE.Vector3();
   private baseScale = 1;
   private scaleFactor = 1;
-  private rafId = 0;
   private active = false;
   private lastHitPose: XRPose | null = null;
   /** true, когда пользователь поставил модель тапом по hit — до этого фолбэк следует за камерой. */
@@ -104,56 +88,63 @@ export class ArSession {
         opacity: 0.9,
       }),
     );
-    this.reticle.rotation.x = -Math.PI / 2;
+    this.reticle.geometry.rotateX(-Math.PI / 2);
     this.reticle.visible = false;
-    this.scene.add(this.reticle);
   }
 
   isActive(): boolean {
     return this.active;
   }
 
-  /** true, если сессия стартовала; false — WebXR immersive-ar не поддерживается. */
+  /** Запрашиваем сессию прямо в обработчике нажатия, пока действует разрешение на запуск. */
   async start(): Promise<boolean> {
-    const xr = (navigator as Navigator & { xr?: XrLike }).xr;
-    if (!(await checkArSupport(xr)) || !xr?.requestSession) return false;
-    let session: XRSession;
+    const xr = navigator.xr;
+    if (!xr?.requestSession) return false;
     try {
-      session = await xr.requestSession('immersive-ar', {
+      const session = await xr.requestSession('immersive-ar', {
         requiredFeatures: ['local-floor'],
         optionalFeatures: ['hit-test'],
       });
-    } catch {
+      this.session = session;
+      this.renderer.xr.enabled = true;
+      this.renderer.xr.setReferenceSpaceType('local-floor');
+      // Three.js должен восстановить framebuffer раньше нашего обработчика end.
+      const ready = this.renderer.xr.setSession(session);
+      session.addEventListener('end', this.handleEnd);
+      await ready;
+      if (this.session !== session) return false;
+      this.active = true;
+      this.userPlaced = false;
+      this.scene.add(this.reticle);
+      this.options.onStart?.();
+      this.placeFallback();
+      session.addEventListener('select', this.handleSelect);
+      this.renderer.xr.setAnimationLoop((_, frame) => this.onFrame(frame));
+      void this.trackSurface(session);
+      return true;
+    } catch (error) {
+      const session = this.session;
+      if (session) {
+        await session.end().catch(() => {});
+        if (this.session === session) this.handleEnd();
+      }
+      this.options.onError?.(error);
       return false;
     }
-    this.renderer.xr.enabled = true;
-    this.renderer.xr.setReferenceSpaceType('local-floor');
-    await this.renderer.xr.setSession(session);
-    this.session = session;
-    this.active = true;
-    this.userPlaced = false;
-    this.options.onStart?.();
-    // модель должна быть видна сразу при входе в AR, не дожидаясь tap/hit-test
-    this.placeFallback();
-    session.addEventListener('end', this.handleEnd);
-    session.addEventListener('select', this.handleSelect);
-    session.addEventListener('selectend', this.handleSelect);
+  }
+
+  private async trackSurface(session: XRSession): Promise<void> {
+    if (!session.requestHitTestSource) return;
     try {
-      const space = this.renderer.xr.getReferenceSpace();
-      if (space && session.requestHitTestSource) {
-        const source = await session.requestHitTestSource({ space });
-        this.hitTestSource = source ?? null;
-      }
+      // Луч идёт из камеры телефона, результат переводится в local-floor в onFrame.
+      const space = await session.requestReferenceSpace('viewer');
+      if (this.session !== session) return;
+      const source = await session.requestHitTestSource({ space });
+      if (this.session === session) this.hitTestSource = source ?? null;
+      else source?.cancel();
     } catch {
-      this.hitTestSource = null;
+      // Без hit-test тап фиксирует самокат перед камерой.
     }
-    const loop = (_time: number, frame: XRFrame): void => {
-      if (!this.active || !this.session) return;
-      this.rafId = this.session.requestAnimationFrame(loop);
-      this.onFrame(frame);
-    };
-    this.rafId = session.requestAnimationFrame(loop);
-    return true;
   }
 
   stop(): void {
@@ -165,20 +156,9 @@ export class ArSession {
     const session = this.session;
     if (!session || !this.active) return;
     const space = this.renderer.xr.getReferenceSpace();
-    if (space) {
-      if (this.hitTestSource) {
-        const results = frame.getHitTestResults(this.hitTestSource);
-        const pose = results.length > 0 ? results[0].getPose(space) : undefined;
-        this.applyHit(pose ?? null);
-      }
-      if (this.pendingTransientSource) {
-        const results = frame.getHitTestResultsForTransientInput(this.pendingTransientSource);
-        const pose = results[0]?.results[0]?.getPose(space);
-        if (pose) {
-          this.placeModel(pose);
-          this.pendingTransientSource = null;
-        }
-      }
+    if (space && this.hitTestSource) {
+      const hit = frame.getHitTestResults(this.hitTestSource)[0];
+      this.applyHit(hit?.getPose(space) ?? null);
     }
     // до первого тапа по hit держим модель на 1.5 м перед камерой: в start() поза камеры ещё
     // десктопная (до 1-го XR-кадра), и модель могла оказаться не в поле зрения
@@ -210,26 +190,24 @@ export class ArSession {
 
   /** Центр размещённой модели в CSS-пикселях канваса (для позиционирования колец поверх модели). */
   getPlacedScreenCenter(): { x: number; y: number } | null {
-    if (!this.placed) return null;
+    if (!this.inner) return null;
     const canvas = this.renderer.domElement;
     const w = canvas.clientWidth || 0;
     const h = canvas.clientHeight || 0;
     if (!w || !h) return null;
     this.camera.updateMatrixWorld();
-    const center = new THREE.Box3().setFromObject(this.placed).getCenter(new THREE.Vector3());
-    const ndc = center.clone().project(this.camera);
+    const ndc = this.inner.localToWorld(this.modelCenter.clone()).project(this.camera);
     if (ndc.z < -1 || ndc.z > 1) return null;
     return { x: ((ndc.x + 1) / 2) * w, y: ((1 - ndc.y) / 2) * h };
   }
 
   /** Держит центр модели в пределах экрана (NDC с запасом margin): тянет назад на плоскость пола. */
   private clampPlacedToScreen(margin = 0.85): void {
-    if (!this.placed) return;
+    if (!this.placed || !this.inner) return;
     const canvas = this.renderer.domElement;
     if (!canvas.clientWidth || !canvas.clientHeight) return;
     this.camera.updateMatrixWorld();
-    const center = new THREE.Box3().setFromObject(this.placed).getCenter(new THREE.Vector3());
-    const ndc = center.clone().project(this.camera);
+    const ndc = this.inner.localToWorld(this.modelCenter.clone()).project(this.camera);
     // за камерой (пользователь отвернулся) — не дёргаем, иначе модель «скачет» при повороте
     if (ndc.z > 1) return;
     const nx = Math.min(Math.max(ndc.x, -margin), margin);
@@ -246,11 +224,14 @@ export class ArSession {
   }
 
   private applyHit(pose: XRPose | null): void {
+    // Проекция нормали поверхности на вертикаль. Стены не подходят для установки самоката.
+    const normal = pose?.transform.orientation;
+    if (normal && 1 - 2 * (normal.x ** 2 + normal.z ** 2) < 0.9) pose = null;
+    this.lastHitPose = pose;
     if (!pose) {
       this.reticle.visible = false;
       return;
     }
-    this.lastHitPose = pose;
     this.reticle.visible = true;
     const p = pose.transform.position;
     const q = pose.transform.orientation;
@@ -258,52 +239,17 @@ export class ArSession {
     this.reticle.quaternion.set(q.x, q.y, q.z, q.w);
   }
 
-  private readonly handleSelect = async (event: XRInputSourceEvent): Promise<void> => {
-    const session = this.session;
-    if (!session || !this.active) return;
-    try {
-      await this.handleSelectInner(event);
-    } catch {
-      // tap не должен молча ронять размещение — фолбэк перед камерой
+  private readonly handleSelect = (): void => {
+    if (!this.active) return;
+    this.userPlaced = true;
+    if (!this.lastHitPose) {
       this.placeFallback();
-    }
-  };
-
-  private async handleSelectInner(event: XRInputSourceEvent): Promise<void> {
-    const session = this.session;
-    if (!session || !this.active) return;
-    if (this.lastHitPose) {
-      this.placeModel(this.lastHitPose);
       return;
     }
-    // нет hit-результата — всегда ставим/передвигаем модель перед камерой, чтобы tap работал
-    this.placeFallback();
-    // фолбэк, если persistent hit-test недоступен: transient hit-test по источнику ввода
-    // (в @types/webxr сигнатура задекларирована как options-объект, по спеку — сам inputSource)
-    if (session.requestHitTestSourceForTransientInput && event.inputSource) {
-      try {
-        const request = session.requestHitTestSourceForTransientInput as unknown as (
-          inputSource: XRInputSource,
-        ) => Promise<XRTransientInputHitTestSource> | undefined;
-        const source = await request(event.inputSource);
-        if (this.active) this.pendingTransientSource = source ?? null;
-      } catch {
-        this.pendingTransientSource = null;
-      }
-    }
-  };
-
-  /** Ставит (или переносит) модель в hit-позу, в реальном масштабе. */
-  private placeModel(pose: XRPose | null): void {
-    if (!pose) return;
-    const p = pose.transform.position;
-    const q = pose.transform.orientation;
-    const camPos = new THREE.Vector3();
-    this.camera.getWorldPosition(camPos);
-    const target = computeArTargetPoint(p, camPos);
-    this.userPlaced = true;
+    const { position, orientation: q } = this.lastHitPose.transform;
+    const target = computeArTargetPoint(position, this.camera.getWorldPosition(new THREE.Vector3()));
     this.placeAt(target.x, target.y, target.z, q.x, q.y, q.z, q.w);
-  }
+  };
 
   private placeAt(px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, notify = true): void {
     const model = this.getModel();
@@ -320,6 +266,8 @@ export class ArSession {
       clone.updateMatrixWorld(true);
       const bbox = new THREE.Box3().setFromObject(clone);
       if (bbox.isEmpty()) return;
+      // Пока модель следует за камерой, не обходим все меши на каждом кадре.
+      bbox.getCenter(this.modelCenter);
       const { scale, position } = computeArPlacement(bbox, this.options.targetHeight ?? AR_TARGET_HEIGHT_M);
       // внешняя группа — поза из AR, внутренняя — масштаб/центровка модели
       const inner = new THREE.Group();
@@ -388,15 +336,16 @@ export class ArSession {
     if (session) {
       session.removeEventListener('end', this.handleEnd);
       session.removeEventListener('select', this.handleSelect);
-      session.removeEventListener('selectend', this.handleSelect);
-      if (this.rafId) session.cancelAnimationFrame(this.rafId);
-      this.hitTestSource?.cancel();
-      this.pendingTransientSource?.cancel();
+      this.renderer.xr.setAnimationLoop(null);
+      try {
+        this.hitTestSource?.cancel();
+      } catch {
+        // При завершении сессии браузер мог уже отменить поиск поверхности.
+      }
     }
     this.session = null;
     this.hitTestSource = null;
-    this.pendingTransientSource = null;
-    void this.renderer.xr.setSession(null);
+    this.lastHitPose = null;
     this.renderer.xr.enabled = false;
     this.inner = null;
     this.scene.remove(this.reticle);

@@ -85,11 +85,14 @@ test('Blade GT II: ракурсы по фото, выбор подвески, ф
   await expect(page.locator('.shots .on')).toHaveText('Демпфер');
   await page.locator('[data-action=ar]').click();
   await expect(page.locator('dialog .qr svg')).toBeVisible();
-  await expect(page.locator('dialog a[download]').first()).toHaveAttribute('href', /blade\.glb/);
+  await expect(page.locator('dialog a')).toHaveCount(0);
+  await expect(page.locator('dialog')).toContainText('Базовая подвеска');
+  const qr = await page.locator('.qr').innerHTML();
   await page.keyboard.press('Escape');
   await page.locator('[data-action="kit:rebound"]').click();
   await page.locator('[data-action=ar]').click();
-  await expect(page.locator('dialog a[download]').last()).toHaveAttribute('href', /blade-rebound\.usdz/);
+  await expect(page.locator('dialog')).toContainText('REBOUND');
+  expect(await page.locator('.qr').innerHTML()).not.toBe(qr);
   expect(errors).toEqual([]);
 });
 
@@ -136,3 +139,79 @@ test('Blade GT II: сборки AR различаются регуляторам
     expect(data.toString('ascii', 30, 40)).toBe('model.usda');
   }
 });
+
+test('Blade GT II: один щелчок ставит центр вращения на выбранную геометрию', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 940 });
+  await page.goto('./blade/');
+  const light = page.locator('.focus3d').filter({ hasText: 'Фара' });
+  await expect(light).toBeVisible({ timeout: 25000 });
+  const canvas = (await page.locator('#scene canvas').boundingBox())!;
+  const point = () =>
+    light.evaluate((el) => {
+      const dot = el.previousElementSibling!.lastElementChild!;
+      return [Number(dot.getAttribute('cx')), Number(dot.getAttribute('cy'))].map(Math.round);
+    });
+  const [x, y] = await point();
+  await page.mouse.click(canvas.x + x, canvas.y + y);
+  await expect(light).toHaveClass(/\bon\b/);
+  const center = await point();
+  expect(Math.abs(center[0] - canvas.width / 2)).toBeLessThan(2);
+  expect(Math.abs(center[1] - canvas.height / 2)).toBeLessThan(10);
+  const handle = page.locator('.focus3d').filter({ hasText: /^Руль$/ });
+  const before = (await handle.boundingBox())!;
+  const row = canvas.y + canvas.height * 0.85;
+  await page.mouse.move(canvas.x + canvas.width / 2, row);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + canvas.width * 0.7, row, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(async () => (await handle.boundingBox())!.y).not.toBe(before.y);
+  expect(await point()).toEqual(center);
+  await expect(light).toHaveClass(/\bon\b/);
+  await page.keyboard.press('r');
+  await expect.poll(point).toEqual([x, y]);
+  await light.click();
+  await expect.poll(point).toEqual(center);
+});
+
+test('Blade GT II: WebXR запрашивается одним нажатием, отказ не блокирует повтор', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+        requestSession: async (mode: string) => {
+          if (navigator.userActivation.isActive && mode === 'immersive-ar')
+            document.body.dataset.ar = String(Number(document.body.dataset.ar ?? 0) + 1);
+          throw new DOMException('Denied', 'NotAllowedError');
+        },
+      },
+    });
+  });
+  await page.goto('./blade/#ar=1&kit=rebound');
+  const ar = page.locator('button.ar-toggle');
+  await expect(page.locator('#scene canvas')).toBeVisible({ timeout: 25000 });
+  await expect(page.locator('dialog')).toBeHidden();
+  for (const n of [1, 2]) {
+    await ar.click();
+    await expect(page.locator('body')).toHaveAttribute('data-ar', String(n));
+    await expect(page.locator('#notice')).toContainText('разрешите доступ к камере');
+    await expect(page.locator('dialog')).toBeHidden();
+  }
+});
+
+for (const ios of [true, false]) {
+  test.describe(ios ? 'Quick Look' : 'Scene Viewer', () => {
+    test.use({ userAgent: ios ? 'iPhone Safari' : 'Android Chrome' });
+    test('Blade GT II: прямая ссылка AR с выбранной подвеской', async ({ page }) => {
+      await page.goto('./blade/#ar=1&view=photo&kit=rebound');
+      await expect(page.locator('dialog')).toBeHidden();
+      const link = page.locator('a.ar-toggle');
+      if (ios) {
+        await expect(link).toHaveAttribute('rel', 'ar');
+        await expect(link.locator('img:first-child')).toBeVisible();
+        await expect(link).toHaveAttribute('href', /blade-rebound\.usdz\?v=/);
+      } else {
+        await expect(link).toHaveAttribute('href', /^intent:.*blade-rebound\.glb.*mode=ar_only/);
+      }
+    });
+  });
+}

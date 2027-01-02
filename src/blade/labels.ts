@@ -39,6 +39,9 @@ export function labels(host: HTMLElement, pick: (id: Id) => void, focus: () => v
       '<path fill="none" stroke-width="1.25"/><circle stroke="white" stroke-width="1.3"/>';
     badge.textContent = parts[id].name;
     badge.className = 'label focus3d';
+    badge.title = 'Вращать вокруг детали';
+    badge.onclick = () => pick(id);
+    badge.ondblclick = focus;
     host.append(leader, badge);
     return { id, badge, leader };
   });
@@ -74,8 +77,6 @@ export function labels(host: HTMLElement, pick: (id: Id) => void, focus: () => v
       if (!visible) continue;
       const active = id === selected;
       badge.classList.toggle('on', active);
-      badge.title = active ? 'Приблизить деталь' : parts[id].name;
-      badge.onclick = active ? focus : () => pick(id);
     }
     for (const [id, { x, y }] of anchors) {
       const { badge, leader } = nodes[ids.indexOf(id)];

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AR_TARGET_HEIGHT_M, checkArSupport, computeArPlacement, computeArTargetPoint } from '../../src/ar-mode';
+import {
+  AR_TARGET_HEIGHT_M,
+  checkArSupport,
+  computeArPlacement,
+  computeArTargetPoint,
+} from '../../src/ar-mode';
 
 describe('checkArSupport', () => {
   it('false, если WebXR API нет совсем', async () => {
@@ -94,6 +99,7 @@ describe('ArSession размещение модели (mock XR)', () => {
         enabled: false,
         setReferenceSpaceType: () => {},
         setSession: async () => {},
+        setAnimationLoop: () => {},
         getReferenceSpace: () => ({}),
       },
       render: () => {},
@@ -111,7 +117,8 @@ describe('ArSession размещение модели (mock XR)', () => {
     const ok = await ar.start();
     expect(ok).toBe(true);
     // placeFallback при старте: в сцене есть видимый клон модели
-    const placed = scene.children.find((c) => c !== model && c.type === 'Group') as THREE.Group | undefined;
+    const placed = scene.children.find((c) => c !== model && c.type === 'Group') as
+      THREE.Group | undefined;
     expect(placed).toBeTruthy();
     expect(placed?.visible).toBe(true);
     let sawVisibleMesh = false;
@@ -134,18 +141,12 @@ describe('ArSession размещение модели (mock XR)', () => {
     scene.add(model);
 
     const listeners: Record<string, ((e?: unknown) => void)[]> = {};
-    let rafCb: ((t: number, f: unknown) => void) | null = null;
+    let rafCb: XRFrameRequestCallback | null = null;
     const session = {
       addEventListener: (t: string, fn: (e?: unknown) => void) => {
         (listeners[t] ??= []).push(fn);
       },
       removeEventListener: () => {},
-      requestAnimationFrame: (cb: (t: number, f: unknown) => void) => {
-        rafCb = cb;
-        return 1;
-      },
-      cancelAnimationFrame: () => {},
-      requestHitTestSource: async () => null,
       end: async () => {},
     } as unknown as XRSession;
     const renderer = {
@@ -154,6 +155,9 @@ describe('ArSession размещение модели (mock XR)', () => {
         enabled: false,
         setReferenceSpaceType: () => {},
         setSession: async () => {},
+        setAnimationLoop: (callback: XRFrameRequestCallback | null) => {
+          rafCb = callback;
+        },
         getReferenceSpace: () => ({}),
       },
       render: () => {},
@@ -205,7 +209,7 @@ describe('ArSession размещение модели (mock XR)', () => {
     ar.stop();
   });
 
-  async function makeAr() {
+  async function makeAr(hitTest = false) {
     const { ArSession } = await import('../../src/ar-mode');
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
@@ -215,18 +219,16 @@ describe('ArSession размещение модели (mock XR)', () => {
     const model = new THREE.Group();
     model.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), new THREE.MeshBasicMaterial()));
     scene.add(model);
-    let rafCb: ((t: number, f: unknown) => void) | null = null;
-    const session = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      requestAnimationFrame: (cb: (t: number, f: unknown) => void) => {
-        rafCb = cb;
-        return 1;
+    let rafCb: XRFrameRequestCallback | null = null;
+    const session = Object.assign(new EventTarget(), {
+      requestReferenceSpace: async (space: string) => space,
+      requestHitTestSource: hitTest
+        ? async ({ space }: { space: string }) => ({ space, cancel() {} })
+        : undefined,
+      end: async () => {
+        session.dispatchEvent(new Event('end'));
       },
-      cancelAnimationFrame: () => {},
-      requestHitTestSource: async () => null,
-      end: async () => {},
-    } as unknown as XRSession;
+    }) as unknown as XRSession;
     const canvas = { clientWidth: 390, clientHeight: 700 } as HTMLCanvasElement;
     const renderer = {
       domElement: canvas,
@@ -234,6 +236,9 @@ describe('ArSession размещение модели (mock XR)', () => {
         enabled: false,
         setReferenceSpaceType: () => {},
         setSession: async () => {},
+        setAnimationLoop: (callback: XRFrameRequestCallback | null) => {
+          rafCb = callback;
+        },
         getReferenceSpace: () => ({}),
       },
       render: () => {},
@@ -245,9 +250,56 @@ describe('ArSession размещение модели (mock XR)', () => {
     const ar = new ArSession(renderer, scene, camera, () => model, {});
     await ar.start();
     const placed = scene.children.find((c) => c !== model && c.type === 'Group') as THREE.Group;
-    const fire = (t: number): void => (rafCb as unknown as (tt: number, f: unknown) => void)(t, {} as XRFrame);
-    return { ar, scene, camera, model, placed, fire };
+    const fire = (t: number, hit = false): void => {
+      const frame = {
+        getHitTestResults({ space }: { space: string }) {
+          expect(space).toBe('viewer');
+          return hit
+            ? [
+                {
+                  getPose: () => ({
+                    transform: {
+                      position: { x: 0, y: 0, z: -3 },
+                      orientation: { x: 0, y: 0, z: 0, w: 1 },
+                    },
+                  }),
+                },
+              ]
+            : [];
+        },
+      };
+      rafCb!(t, frame as unknown as XRFrame);
+    };
+    const tap = () => session.dispatchEvent(new Event('select'));
+    return { ar, scene, camera, model, placed, fire, tap, renderer };
   }
+
+  it('тап без поверхности фиксирует модель, выход восстанавливает сцену', async () => {
+    const { ar, scene, camera, model, placed, fire, tap, renderer } = await makeAr();
+    tap();
+    const before = placed.position.clone();
+    camera.position.x += 2;
+    fire(1);
+    expect(placed.position.equals(before)).toBe(true);
+    tap();
+    expect(placed.position.x).toBeCloseTo(2);
+    ar.stop();
+    expect(ar.isActive()).toBe(false);
+    expect(renderer.xr.enabled).toBe(false);
+    expect(scene.children).toEqual([model]);
+  });
+
+  it('луч идёт из камеры, а потерянная точка больше не используется', async () => {
+    const { ar, fire, tap, placed, camera } = await makeAr(true);
+    fire(1, true);
+    tap();
+    expect(placed.position.z).toBeCloseTo(-3);
+    camera.position.x = 2;
+    fire(2, false);
+    tap();
+    expect(placed.position.x).toBeCloseTo(2);
+    ar.stop();
+  });
 
   it('замок блокирует вращение/перемещение/масштаб, разблокировка снова разрешает', async () => {
     const { ar, placed } = await makeAr();

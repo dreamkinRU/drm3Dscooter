@@ -31,7 +31,8 @@ import {
   type IconNode,
 } from 'lucide';
 import { backgrounds, isBackground, type Background } from './background';
-import { showAR } from './ar';
+import { arControl, android, showQR } from './ar';
+import { checkArSupport } from '../ar-support';
 import scooter from './blade-gt-ii.webp';
 import { parts, ids, groups, rear, normalMotion, type Id, type Settings, type Motion } from './parts';
 import type { createScene } from './scene';
@@ -82,6 +83,40 @@ function save() {
 const hash = new URLSearchParams(location.hash.slice(1));
 const bg = hash.get('bg') ?? book.background;
 let background: Background = isBackground(bg) ? bg : 'studio';
+let webXR = false;
+let startingAR = false;
+let pendingPivot = false;
+function arButton() {
+  const useXR = webXR && !photoMode;
+  return arControl(adjustable, icon(ScanLine, 18), useXR, startingAR || (useXR && !engine));
+}
+function refreshAR() {
+  const control = document.querySelector('.ar-toggle');
+  if (control) control.outerHTML = arButton();
+}
+async function startAR() {
+  palette(false);
+  if (!webXR || photoMode) {
+    showQR(dialog, adjustable);
+    return;
+  }
+  if (!engine || startingAR) return;
+  startingAR = true;
+  refreshAR();
+  try {
+    await engine.startAR((error) => {
+      if (error instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(error.name)) {
+        notice('Для AR разрешите доступ к камере и дополненной реальности в настройках сайта.');
+      } else if (android) {
+        webXR = false;
+        notice('WebXR недоступен. Нажмите AR ещё раз для запуска Scene Viewer.');
+      } else notice('Не удалось запустить AR. Проверьте поддержку WebXR и доступ к камере.');
+    });
+  } finally {
+    startingAR = false;
+    refreshAR();
+  }
+}
 function sceneTools() {
   const picker = get('#picker');
   const menu = document.createElement('div');
@@ -97,7 +132,7 @@ function sceneTools() {
       '<i class="swatch ' + background + '"></i><span>Фон</span>' + icon(ChevronDown, 14),
       'bg-toggle',
       'Фон и освещение',
-    ) + (mode === 1 ? '' : button('ar', icon(ScanLine, 18) + 'AR', 'ar-toggle', 'Посмотреть в AR'));
+    ) + (mode === 1 ? '' : arButton());
   picker.classList.toggle('editing', mode === 1);
   picker.append(menu);
   menu.hidden = true;
@@ -163,7 +198,10 @@ async function load3D() {
     engine = lib.createScene(scene, choose);
     engine.lighting(background);
     updateScene();
+    if (pendingPivot) engine.pivot();
+    pendingPivot = false;
     engine.spin(spin);
+    refreshAR();
   } catch (error) {
     console.error(error);
     if (mode !== 1) {
@@ -435,7 +473,7 @@ function draw() {
     '</span>' +
     grow +
     (three
-      ? 'Тяните для вращения · Двойной щелчок приближает деталь'
+      ? 'Щелчок задаёт центр вращения · Двойной приближает'
       : 'Выберите деталь на фото или в списке') +
     '<span>v' +
     __APP_VERSION__ +
@@ -506,6 +544,10 @@ function choose(id: Id) {
     solo = true;
   }
   draw();
+  if (!scene.hidden) {
+    if (engine) engine.pivot();
+    else pendingPivot = true;
+  }
   if (mode === 0 && innerWidth <= 800) panel.scrollTop = 0;
 }
 function download(blob: Blob, name: string) {
@@ -602,7 +644,7 @@ document.addEventListener('click', async (e) => {
       }
       break;
     case 'ar':
-      showAR(dialog, adjustable);
+      await startAR();
       break;
     case 'focus':
       engine?.focus();
@@ -742,7 +784,7 @@ document.addEventListener('click', async (e) => {
       report();
       break;
     case 'help':
-      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Двойной щелчок приближает деталь. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
+      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие задаёт центр вращения, двойное приближает деталь. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
  <p>REBOUND — вариант сменной передней и задней подвески с регулировкой отбоя. Для сравнения откройте «Сзади» и переключите подвеску. Отдельный ракурс «Демпфер» показывает рулевой узел.</p><p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
@@ -823,6 +865,18 @@ get('#grip').onclick = () => document.body.classList.toggle('collapsed');
 new ResizeObserver(drawPhoto).observe(photo);
 document.fonts.ready.then(drawPhoto);
 draw();
-if (hash.get('ar') === '1') showAR(dialog, adjustable);
-if (hash.get('ar') === 'unsupported')
-  notice('Scene Viewer недоступен. Откройте 3D-модель в браузере или скачайте GLB через меню AR.');
+void checkArSupport().then((supported) => {
+  webXR = supported && !!navigator.xr?.requestSession;
+  refreshAR();
+});
+if (hash.get('ar') === '1') notice('Нажмите AR и направьте камеру на пол.');
+function sceneViewerUnavailable() {
+  notice('Для AR откройте страницу в Chrome на устройстве с поддержкой сервисов Google Play для AR.');
+}
+if (hash.get('ar') === 'unsupported') sceneViewerUnavailable();
+window.addEventListener('hashchange', () => {
+  if (new URLSearchParams(location.hash.slice(1)).get('ar') === 'unsupported') {
+    updateLink();
+    sceneViewerUnavailable();
+  }
+});
