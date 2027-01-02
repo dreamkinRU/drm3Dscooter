@@ -91,7 +91,9 @@ export function buildModel() {
     }
     if (front) {
       rotor(rim, 56);
+      brake.section = 'nut';
       nut(brake, 22);
+      brake.section = '';
       reverse(drive);
     } else {
       reverse(brake);
@@ -153,9 +155,11 @@ export function buildModel() {
       deck.plate(accent, s * 121, 5, orange, 1.8);
       deck.bolt(270 * d, 14, s * 125, 6, s);
       deck.bolt(345 * d, -27, s * 119, 4, s);
+      deck.section = (d > 0 ? 'front_signal' : 'rear_signal') + s;
       deck.disc(330 * d, 17, s * 122, 12, 6, cap);
       deck.disc(330 * d, 17, s * 126, 8, 2, orange);
       deck.ring(330 * d, 17, 126 * s, 8.5, 0.8, steel, 28);
+      deck.section = '';
       deck.disc(352 * d, 26, 97 * s, 7.4, 11, trim);
       deck.box([45, 73, 180], [337 * d, -1, 0], trim, 5);
       for (let i = 0; i < 5; i++) {

@@ -1374,3 +1374,109 @@ dialog::backdrop {
     height: 42px;
   }
 }
+.spin-control,
+.back-control {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #f6f7fa;
+  background: #202630ac;
+  border: 1px solid #aeb8c557;
+  box-shadow: 0 3px 14px #0002;
+  backdrop-filter: blur(8px);
+}
+.spin-control {
+  bottom: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.spin-control.on {
+  background: #71391acf;
+  color: #ffab69;
+  border-color: #ff9348;
+}
+.back-control {
+  top: 12px;
+  right: 10px;
+  height: 38px;
+  border-radius: 12px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#view-menu.views {
+  left: 60px;
+  right: auto;
+}
+#stage .rail .view-item {
+  line-height: 1.05;
+  font-size: 10px;
+  overflow-wrap: normal;
+}
+#stage .rail [data-action='labels'] {
+  padding: 0 1px;
+}
+#view-menu button.on {
+  color: #ffac6a;
+}
+#picker .view-item[aria-expanded='true'] {
+  background: #52301e;
+  color: #ffa25b;
+}
+@media (min-width: 801px) {
+  #stage #picker {
+    left: 18px;
+    right: auto;
+    top: 98px;
+    flex-direction: column;
+  }
+  #stage #picker > :is(button, a) {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: 54px;
+    height: 48px;
+    padding: 0;
+    font-size: 11px;
+  }
+  #stage #picker > .bg-toggle svg {
+    display: none;
+  }
+  #stage #picker .palette {
+    left: 68px;
+    right: auto;
+    top: 0;
+    flex-direction: column;
+  }
+  #view-menu.views {
+    left: 90px;
+    top: 98px;
+    transform: none;
+  }
+}
+@media (max-height: 550px) {
+  #stage #picker {
+    overflow-y: auto;
+    top: 48px;
+    max-height: calc(100% - 50px);
+  }
+  #stage #picker:has(.palette:not([hidden])) {
+    overflow: visible;
+  }
+  #stage #picker > :is(button, a) {
+    min-height: 32px;
+    gap: 1px;
+  }
+}
+.solo #caption {
+  max-width: calc(100% - 120px);
+}
+#stage .focus3d.on:not(.numbered)::after {
+  content: ' ›';
+  color: #ffac6a;
+}

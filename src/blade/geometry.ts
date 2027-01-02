@@ -10,9 +10,11 @@ export const pi = Math.PI,
 export const v = (p: P) => new T.Vector3(...p);
 // Build each part in millimetres. Batch equal finishes before converting to metres.
 export class Assembly {
+  section = '';
   readonly group = new T.Group();
   mesh(geometry: T.BufferGeometry, material: Material, pos: P = [0, 0, 0]) {
     const obj = new T.Mesh(geometry, material);
+    obj.userData.section = this.section;
     obj.position.set(...pos);
     this.group.add(obj);
     return obj;
@@ -66,7 +68,10 @@ export class Assembly {
   }
   // Preserve hard edges and authored UVs, indexing components before batching.
   finish() {
-    const byMaterial = new Map<Material, T.BufferGeometry[]>();
+    const byMaterial = new Map<
+      string,
+      { material: Material; section: string; geometries: T.BufferGeometry[] }
+    >();
     for (const child of this.group.children) {
       const mesh = child as T.Mesh<T.BufferGeometry, Material>;
       mesh.updateMatrix();
@@ -79,18 +84,26 @@ export class Assembly {
         }
       }
       if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-      const batch = byMaterial.get(mesh.material) ?? [];
-      batch.push(g);
-      byMaterial.set(mesh.material, batch);
+      const section = mesh.userData.section as string;
+      const key = mesh.material.uuid + '/' + section;
+      const batch = byMaterial.get(key) ?? {
+        material: mesh.material,
+        section,
+        geometries: [] as T.BufferGeometry[],
+      };
+      batch.geometries.push(g);
+      byMaterial.set(key, batch);
     }
     this.group.clear();
-    for (const [m, gs] of byMaterial) {
+    for (const { material: m, section, geometries: gs } of byMaterial.values()) {
       const g = mergeGeometries(gs, false);
       g.scale(0.001, 0.001, 0.001);
       g.computeBoundingBox();
       g.computeBoundingSphere();
       const mesh = this.mesh(g, m);
       mesh.name = this.group.name;
+      if (section) mesh.userData.section = section;
+      else delete mesh.userData.section;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       gs.forEach((g) => g.dispose());

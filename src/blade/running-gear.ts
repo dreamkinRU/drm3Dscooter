@@ -32,12 +32,16 @@ export function wheel(a: Assembly, rubber: T.MeshStandardMaterial) {
     144,
   );
   tire.rotateX(pi / 2);
+  a.section = 'tire';
   a.mesh(tire, rubber);
+  a.section = 'motor';
   a.disc(0, 0, 0, 86, 75, trim, 96);
   a.disc(0, 0, 0, 9, 210, steel);
   for (const s of [-1, 1]) {
+    a.section = 'tire';
     a.ring(0, 0, 42 * s, 98, 0.54, soft, 112);
     a.ring(0, 0, 43.3 * s, 101, 0.44, soft, 112);
+    a.section = 'motor';
     a.ring(0, 0, 38 * s, 86, 2.4, cap);
     a.ring(0, 0, 38.2 * s, 82, 1, satin);
     a.disc(0, 0, 38 * s, 80, 3, paint, 96);
@@ -47,13 +51,16 @@ export function wheel(a: Assembly, rubber: T.MeshStandardMaterial) {
     a.disc(0, 0, 45 * s, 31, 2, trim);
     a.disc(0, 0, 47 * s, 20, 4, cap);
     a.disc(0, 0, 50 * s, 13, 7, satin);
+    a.section = 'bolts';
     for (let i = 0; i < 12; i++) {
       const u = (tau * i) / 12;
       a.bolt(74 * Math.cos(u), 74 * Math.sin(u), 40 * s, 2.65, s);
       if (i % 2 === 0) a.bolt(25 * Math.cos(u), 25 * Math.sin(u), 46 * s, 2.6, s);
     }
+    a.section = 'motor';
     for (let i = 0; i < 10; i++) a.ring(0, 0, s * (90 + i * 1.5), 9, 0.61, satin, 28);
   }
+  a.section = '';
   a.tube([0, -84, 30], [0, -90, 51], 3.1, gold);
   a.tube([0, -90, 51], [0, -92, 58], 3.6, trim);
 }

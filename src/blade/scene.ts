@@ -3,12 +3,18 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ArSession } from '../ar-mode';
 import { buildModel } from './model';
 import { studio } from './studio';
+import type { Marker, Filter } from './markers';
 import { labels } from './labels';
 import { ids, rear, normalMotion, type Id, type Settings } from './parts';
 
 const up = new T.Vector3(0, 1, 0);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export function createScene(host: HTMLElement, pick: (id: Id) => void) {
+export function createScene(
+  host: HTMLElement,
+  pick: (id: Id) => void,
+  open: (marker: Marker) => void,
+  clear: () => void,
+) {
   const renderer = new T.WebGLRenderer({
     antialias: true,
     alpha: true,
@@ -31,7 +37,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   orbit.rotateSpeed = 0.75;
   orbit.zoomSpeed = 0.84;
   orbit.zoomToCursor = true;
-  const annotate = labels(host, pick, focus);
+  const annotate = labels(host, open);
   const bounds = Object.fromEntries(
     ids.map((id) => {
       const box = new T.Box3();
@@ -54,8 +60,18 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   let activeAR: ArSession | undefined;
   let switchCamera = false;
   let pinned = false;
-  let allLabels = false,
-    picked = false;
+  let filter: Filter = 'off',
+    section: string | undefined;
+  const snapshot = () => ({
+    position: camera.position.clone(),
+    target: orbit.target.clone(),
+    manual,
+    pinned,
+    pivot: pivotPoint.clone(),
+  });
+  let signalSide = 1;
+  let saved: ReturnType<typeof snapshot> | undefined;
+  let picked = false;
   const pivotPoint = new T.Vector3();
   const partCenter = () =>
     components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()));
@@ -76,7 +92,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
   const highlights = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>();
   function renderSelection() {
     const originals = new Map<T.Mesh, T.MeshStandardMaterial>();
-    if (picked)
+    if (picked && !solo)
       for (const child of components[selected].node.children) {
         const mesh = child as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
         const base = mesh.material;
@@ -124,7 +140,8 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     drawId = 0;
     if (immersive || !host.clientWidth || !host.clientHeight) return;
     renderSelection();
-    annotate(picked ? selected : null, allLabels, (id) => {
+    annotate(picked && !solo ? selected : null, solo ? 'off' : filter, ({ id, section }) => {
+      if (!components[id].node.visible) return null;
       const anchor = bounds[id].getCenter(new T.Vector3());
       if (id === 'rear_fender' || id === 'front_fender') anchor.set(0, 0.162, 0);
       if (id === 'handlebar') anchor.set(0, 0.024, 0);
@@ -134,7 +151,29 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       if (id === 'front_wheel' || id === 'rear_wheel')
         anchor.set(0, -0.105, Math.sign(camera.position.z) * 0.044);
       if (id === 'rear_drive_arm' || id === 'swingarm') anchor.set(0.137, 0.046, 0);
+      if (section) {
+        const side = camera.position.z < 0 ? -1 : 1;
+        switch (section) {
+          case 'front_signal':
+          case 'rear_signal':
+            anchor.set(section === 'front_signal' ? 0.33 : -0.33, 0.017, side * 0.126);
+            break;
+          case 'nut':
+            anchor.set(0, 0, 0.03);
+            break;
+          case 'tire':
+            anchor.set(0.128, 0, 0.026 * side);
+            break;
+          case 'bolts':
+            anchor.set(-0.064, 0.037, 0.04 * side);
+            break;
+          case 'motor':
+            anchor.set(0, 0.028, 0.042 * side);
+            break;
+        }
+      }
       const p = components[id].node.localToWorld(anchor).project(camera);
+      if (p.z < -1 || p.z > 1) return null;
       return { x: ((1 + p.x) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2 };
     });
   }
@@ -174,7 +213,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       w = host.clientWidth;
     const right = up.clone().cross(direction).normalize(),
       vertical = direction.clone().cross(right);
-    const horizontalMargin = w < 650 ? (h > w * 1.6 && !focus ? 44 : 34) : 82;
+    const horizontalMargin = solo ? 24 : w < 650 ? (h > w * 1.6 && !focus ? 44 : 34) : 82;
     const top = w < 650 ? 56 : 30,
       bottom = editor ? (w < 650 ? 56 : 94) : w < 650 ? 42 : 40;
     const yScale =
@@ -190,9 +229,10 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       if (!node.visible || (focus && id !== selected)) continue;
       node.updateMatrix();
       for (const child of node.children) {
+        if (!child.visible) continue;
         const mesh = child as T.Mesh;
         const pos = mesh.geometry.attributes.position;
-        const stride = Math.max(1, Math.floor(pos.count / 480));
+        const stride = solo ? 1 : Math.max(1, Math.floor(pos.count / 480));
         for (let i = 0; i < pos.count; i += stride) {
           const v = new T.Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrix);
           box.expandByPoint(v);
@@ -200,9 +240,10 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         }
       }
     }
-    const center = focus
-      ? components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()))
-      : box.getCenter(new T.Vector3());
+    const center =
+      focus && !solo
+        ? components[selected].node.localToWorld(bounds[selected].getCenter(new T.Vector3()))
+        : box.getCenter(new T.Vector3());
     let distance = 0.08;
     for (const p of points) {
       p.sub(center);
@@ -210,6 +251,12 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         distance,
         p.dot(direction) + Math.max(Math.abs(p.dot(right)) / xScale, Math.abs(p.dot(vertical)) / yScale),
       );
+    }
+    if (solo) {
+      // A sphere keeps the whole component inside the viewport through a full turn.
+      let radius = 0;
+      for (const p of points) radius = Math.max(radius, p.length());
+      distance = Math.max(distance, radius / Math.sin(Math.atan(Math.min(xScale, yScale))));
     }
     distance *= focus ? 1.18 : 1.034;
     const start = camera.position.clone(),
@@ -240,11 +287,11 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     camera.aspect = w / h;
     // Use the same projection in the catalogue and exploded view.
     const offset = w < 650 ? 0 : 5;
-    camera.setViewOffset(w, h, w < 650 ? 18 : 0, offset, w, h);
+    camera.setViewOffset(w, h, !solo && w < 650 ? 18 : 0, solo ? 0 : offset, w, h);
     renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio), Math.sqrt(3600000 / (w * h))));
     renderer.setSize(w, h, false);
     if (!first && !manual) {
-      if (shot === 'all') fit(facing());
+      if (solo || shot === 'all') fit(facing());
       else closeup();
     }
     invalidate();
@@ -279,9 +326,12 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       camera,
     );
     const hit = ray.intersectObjects(root.children.filter((c) => c.visible))[0];
-    if (hit) pick(hit.object.parent!.name as Id);
+    if (!hit) clear();
+    else if (!solo) pick(hit.object.parent!.name as Id);
   });
-  canvas.ondblclick = focus;
+  canvas.ondblclick = () => {
+    if (picked && !solo) focus();
+  };
   function display(
     id: Id,
     rearOnly: boolean,
@@ -292,25 +342,34 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     alone = false,
     preset = 'all',
     kit = false,
-    showAll = false,
+    show: Filter,
     hasSelection = false,
     choosing = false,
+    sub?: string,
   ) {
-    allLabels = showAll;
+    filter = show;
+    if (!hasSelection && pinned) releasePivot();
+    if (alone && !solo) {
+      signalSide = camera.position.z < 0 ? -1 : 1;
+      if (!first) saved = snapshot();
+    }
+    const restore = solo && !alone ? saved : undefined;
+    if (!alone) saved = undefined;
     picked = hasSelection;
     cancelAnimationFrame(frame);
     if (kit !== (root.userData.suspension === 'rebound')) setKit(kit);
     const switching = !first && editor !== editing;
     const change =
-      !(choosing && !first) &&
-      !switching &&
-      (first || shot !== preset || onlyRear !== rearOnly || solo !== alone || (alone && selected !== id));
+      solo !== alone ||
+      (alone && (section !== sub || selected !== id)) ||
+      (!(choosing && !first) && !switching && (first || shot !== preset || onlyRear !== rearOnly));
     if (switching) cancelAnimationFrame(flight);
     shot = preset;
     selected = id;
     onlyRear = rearOnly;
     editor = editing;
     solo = alone;
+    section = sub;
 
     if (change) {
       releasePivot();
@@ -322,8 +381,17 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
     const initial = [...factors],
       start = performance.now();
     if (change) cancelAnimationFrame(flight);
-    ids.forEach((key) => (components[key].node.visible = solo ? key === id : !onlyRear || rear(key)));
-    const direction = defaultDirection();
+    const signal = section?.endsWith('_signal');
+    const meshSection = signal ? section + String(signalSide) : section;
+    ids.forEach((key) => {
+      const node = components[key].node;
+      node.visible = solo ? key === id : !onlyRear || rear(key);
+      for (const mesh of node.children)
+        mesh.visible = !solo || !section || mesh.userData.section === meshSection;
+    });
+    const direction = solo
+      ? new T.Vector3(0.58, 0.32, signal ? signalSide : 1).normalize()
+      : defaultDirection();
     function update(now: number) {
       let more = false;
       ids.forEach((key, i) => {
@@ -344,7 +412,7 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
       });
       floor.visible = !onlyRear && !solo && factor === 0 && !more;
       renderer.shadowMap.needsUpdate = true;
-      if (pinned) {
+      if (pinned && !solo) {
         const center = partCenter();
         if (!switching && !choosing) {
           const motion = center.clone().sub(pivotPoint);
@@ -353,13 +421,27 @@ export function createScene(host: HTMLElement, pick: (id: Id) => void) {
         }
         pivotPoint.copy(center);
       } else if (change && !manual) {
-        if (shot === 'all') fit(direction);
+        if (solo || shot === 'all') fit(direction);
         else closeup();
       }
       invalidate();
       if (more) frame = requestAnimationFrame(update);
     }
     update(start);
+    if (restore) {
+      releasePivot();
+      camera.position.copy(restore.position);
+      orbit.target.copy(restore.target);
+      orbit.update();
+      manual = restore.manual;
+      if (restore.pinned && picked) {
+        pinned = true;
+        orbit.zoomToCursor = false;
+        pivotPoint.copy(restore.pivot);
+        previousRotation.copy(camera.quaternion);
+      }
+      invalidate();
+    }
   }
   function spin(enabled: boolean) {
     cancelAnimationFrame(turn);

@@ -1,11 +1,13 @@
-import { ids, parts, type Id } from './parts';
+import { markers, type Marker, type Filter } from './markers';
+import { ids, type Id } from './parts';
 
 type Point = { x: number; y: number };
 export const numberOf = (id: Id) => ids.indexOf(id) + 1;
 
 // Work in CSS pixels, with one stable catalogue number per component in both views.
-export function labels(host: HTMLElement, pick: (id: Id) => void, focus?: () => void) {
-  const nodes = ids.map((id) => {
+export function labels(host: HTMLElement, open: (marker: Marker) => void) {
+  const nodes = markers.map((marker) => {
+    const { id, name, section } = marker;
     const badge = document.createElement('button');
     const leader = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     leader.classList.add('leader3d');
@@ -13,82 +15,94 @@ export function labels(host: HTMLElement, pick: (id: Id) => void, focus?: () => 
     const [line, dot] = leader.children;
     badge.className = 'label focus3d';
     badge.dataset.part = id;
-    badge.title = parts[id].name;
-    badge.setAttribute('aria-label', numberOf(id) + ' · ' + parts[id].name);
-    badge.onclick = () => pick(id);
-    if (focus) badge.ondblclick = focus;
+    if (section) badge.dataset.section = section;
+    badge.title = 'Показать отдельно · ' + name;
+    badge.setAttribute('aria-label', badge.title);
+    badge.onclick = () => open(marker);
     host.append(leader, badge);
-    return { id, badge, leader, line, dot };
+    return { marker, badge, leader, line, dot, p: { x: 0, y: 0 } };
   });
-  return (selected: Id | null, all: boolean, point: (id: Id) => Point) => {
+  return (selected: Id | null, filter: Filter, point: (marker: Marker) => Point | null) => {
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
-    const clamp = (n: number, max: number) => Math.min(max, Math.max(0, Number.isFinite(n) ? n : 0));
-    const visible = nodes.filter(({ id, badge, leader }) => {
-      const active = selected === id,
-        show = all || active;
-      badge.hidden = !show;
-      leader.style.display = show ? '' : 'none';
-      if (show) {
-        const text = all ? String(numberOf(id)) : parts[id].name;
-        if (badge.textContent !== text) badge.textContent = text;
-        badge.classList.toggle('numbered', all);
-        badge.classList.toggle('on', active);
-        badge.setAttribute('aria-pressed', String(active));
+    const visible = nodes.filter((node) => {
+      const { marker, badge, leader } = node;
+      const { id, group, name, section, short } = marker;
+      const active = selected === id && !section;
+      const p = filter === 'all' || (filter === 'off' ? active : filter === group) ? point(marker) : null;
+      const show = !!p && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+      if (badge.hidden === show) {
+        badge.hidden = !show;
+        leader.style.display = show ? '' : 'none';
       }
-      return show;
+      if (!show || !p) return false;
+      node.p = p;
+      const numbered = filter === 'all' && !section;
+      const text = numbered
+        ? String(numberOf(id))
+        : filter === 'off' || (filter === 'electric' && section)
+          ? name
+          : (short ?? (id === 'tail_lamp' ? 'Стоп' : id === 'axle_nut' ? 'Гайка' : name));
+      if (badge.textContent !== text) badge.textContent = text;
+      badge.classList.toggle('numbered', numbered);
+      badge.classList.toggle('on', active);
+      return true;
     });
     if (!visible.length) return;
     const frame = host.getBoundingClientRect();
     const controls = Array.from(
-      host.parentElement!.querySelectorAll('#caption,#picker,.rail,.player,#cameras:not([hidden])'),
+      host.parentElement!.querySelectorAll(
+        '#caption,#picker,.rail,.spin-control,.player,#cameras:not([hidden])',
+      ),
     ).map((el) => el.getBoundingClientRect());
     // Reserve room for controls and place crowded anchors in adjacent free cells.
-    // Zoomed-out and off-screen parts keep their buttons at the nearest free edge.
+
     const cells: Point[] = [];
-    const width = all ? 28 : visible[0].badge.offsetWidth;
-    for (const step of [34, 29, 25, 20]) {
-      cells.length = 0;
-      const cols = Math.max(1, Math.floor((w - width - 8) / step) + 1);
-      const rows = Math.max(1, Math.floor((h - 36) / step) + 1);
-      for (let i = 0; i < cols; i++)
-        for (let j = 0; j < rows; j++) {
-          const x = (w + (2 * i - cols + 1) * step) / 2,
-            y = (h + (2 * j - rows + 1) * step) / 2;
-          const sx = frame.left + x,
-            sy = frame.top + y;
-          if (
-            controls.some(
-              (r) =>
-                sx + width / 2 + 4 > r.left &&
-                sx - width / 2 - 4 < r.right &&
-                sy + 19 > r.top &&
-                sy - 19 < r.bottom,
-            )
-          )
-            continue;
-          cells.push({ x, y });
-        }
-      if (cells.length >= visible.length) break;
-    }
-    for (const { id, line, dot, badge } of visible) {
-      const p = point(id),
-        x = clamp(p.x, w),
-        y = clamp(p.y, h);
-      const active = id === selected;
+    const taken: { x: number; y: number; width: number }[] = [];
+    const sizes = visible.map((n) => n.badge.offsetWidth);
+    const step = visible.length > 12 ? 32 : 36;
+    for (let x = w / 2 - Math.floor((w / 2 - 18) / step) * step; x <= w - 18; x += step)
+      for (let y = h / 2 - Math.floor((h / 2 - 18) / step) * step; y <= h - 18; y += step)
+        cells.push({ x, y });
+    for (const [index, { marker, line, dot, badge, p, leader }] of visible.entries()) {
+      const { x, y } = p;
+      const active = marker.id === selected && !marker.section;
+      const width = sizes[index];
       let best = Infinity,
-        index = 0;
-      for (let i = 0; i < cells.length; i++) {
-        const dx = cells[i].x - x,
-          dy = cells[i].y - y;
+        pos: Point | undefined;
+      for (const cell of cells) {
+        const dx = cell.x - x,
+          dy = cell.y - y;
         const score = dx * dx + dy * dy + (Math.abs(dx) < width / 2 + 8 && Math.abs(dy) < 20 ? 5000 : 0);
-        if (score < best) {
-          best = score;
-          index = i;
-        }
+        if (score >= best || cell.x < width / 2 + 3 || cell.x > w - width / 2 - 3) continue;
+        const sx = frame.left + cell.x,
+          sy = frame.top + cell.y;
+        if (
+          controls.some(
+            (r) =>
+              sx + width / 2 + 3 > r.left &&
+              sx - width / 2 - 3 < r.right &&
+              sy + 18 > r.top &&
+              sy - 18 < r.bottom,
+          )
+        )
+          continue;
+        if (
+          taken.some(
+            (q) => Math.abs(cell.y - q.y) < 31 && Math.abs(cell.x - q.x) < (width + q.width) / 2 + 3,
+          )
+        )
+          continue;
+        best = score;
+        pos = cell;
       }
-      const pos = cells.splice(index, 1)[0] ?? { x: w / 2, y: h / 2 };
+      if (!pos) {
+        badge.hidden = true;
+        leader.style.display = 'none';
+        continue;
+      }
+      taken.push({ ...pos, width });
       badge.style.left = pos.x + 'px';
       badge.style.top = pos.y + 'px';
       const color = active ? '#ff9348' : '#c3cad4';

@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter';
 import './style.css';
 import {
-  Ellipsis,
+  ArrowLeft,
   Focus,
   Camera,
   ChevronUp,
@@ -9,13 +9,13 @@ import {
   ScanLine,
   ArrowLeftRight,
   ArrowUpRight,
-  BoxSelect,
+  Check,
   Layers,
   Wrench,
   Search,
   ChevronDown,
   ChevronRight,
-  Link2,
+  Pause,
   Download,
   RotateCcw,
   Tags,
@@ -27,6 +27,7 @@ import {
   createElement,
   type IconNode,
 } from 'lucide';
+import { filters, markers, type Filter, type Marker } from './markers';
 import { labels as createLabels, numberOf } from './labels';
 import { createCameraView } from './camera';
 import { backgrounds, isBackground, type Background } from './background';
@@ -58,6 +59,7 @@ type RecordBook = {
   spread?: number;
   lastOpen?: number;
   labels?: boolean;
+  filter?: Filter;
   background?: Background;
   settings: Settings;
   notes: Partial<Record<Id, string>>;
@@ -146,6 +148,7 @@ function sceneTools() {
       ? ''
       : button('model', icon(Cuboid, 17) + '3D', photoMode ? '' : 'on') +
         button('photo', icon(Image, 17) + 'Фото', photoMode ? 'on' : '')) +
+    button('views', icon(ArrowLeftRight, 17) + 'Ракурс', 'view-item') +
     button(
       'background',
       '<i class="swatch ' + background + '"></i><span>Фон</span>' + icon(ChevronDown, 14),
@@ -190,7 +193,8 @@ let picked = hash.has('part') && hash.get('selected') !== '0',
   choosing = false;
 let isolated = hash.get('scope') === 'all' ? false : rear(current),
   factor = Number.isFinite(requestedSpread) ? Math.min(100, Math.max(0, requestedSpread)) : 50,
-  labels = book.labels ?? false,
+  filter: Filter =
+    book.filter && Object.hasOwn(filters, book.filter) ? book.filter : book.labels ? 'all' : 'off',
   zoom = 1,
   query = '',
   activeGroup = parts[current].group as number;
@@ -204,8 +208,7 @@ let engine: ReturnType<typeof createScene> | undefined,
   loading = false;
 const button = (action: string, text: string, css = 'btn', title = '') =>
   `<button data-action="${action}" class="${css}" ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''}>${text}</button>`;
-const tool = (a: string, i: IconNode, t: string, on = false) =>
-  button(a, icon(i, 20), 'tool' + (on ? ' on' : ''), t);
+
 const selectPart = (list: Id[]) =>
   `<select aria-label="Деталь" id="part">${list.map((id) => `<option value="${id}" ${id === current ? 'selected' : ''}>${numberOf(id)} · ${parts[id].name}</option>`).join('')}</select>`;
 function updateScene(animate = false) {
@@ -220,9 +223,10 @@ function updateScene(animate = false) {
     solo,
     shot,
     adjustable,
-    labels,
+    filter,
     picked,
     choosing,
+    solo ? detail?.section : undefined,
   );
 }
 async function load3D() {
@@ -236,7 +240,7 @@ async function load3D() {
   try {
     const lib = await import('./scene');
     scene.replaceChildren();
-    engine = lib.createScene(scene, choose);
+    engine = lib.createScene(scene, choose, openDetail, clearSelection);
     engine.lighting(background);
     updateScene();
     if (pendingPivot) engine.pivot();
@@ -248,6 +252,7 @@ async function load3D() {
     if (mode !== 1) {
       clearShot();
       photoMode = true;
+      solo = false;
       draw();
       notice('Недоступен WebGL 2. Включено фото.');
       return;
@@ -272,10 +277,10 @@ function drawPhoto() {
   const left = (w - scale * 512) / 2 + (256 - cx) * scale * (1 - 1 / zoom);
   const top = space * 0.78 + (h - space - scale * 640) / 2 + (320 - cy) * scale * (1 - 1 / zoom);
   photo.innerHTML = `<img draggable="false" alt="Teverun Blade GT II" src="${scooter}" style="width:${512 * scale}px;left:${left}px;top:${top}px">`;
-  const annotate = createLabels(photo, choose);
-  annotate(picked ? current : null, labels, (id) => ({
-    x: left + scale * parts[id].point[0],
-    y: top + scale * parts[id].point[1],
+  const annotate = createLabels(photo, openDetail);
+  annotate(picked ? current : null, filter, ({ id, offset = [0, 0] }) => ({
+    x: left + scale * (parts[id].point[0] + offset[0]),
+    y: top + scale * (parts[id].point[1] + offset[1]),
   }));
   photo.onclick = (e) => {
     if ((e.target as Element).closest('button')) return;
@@ -287,6 +292,7 @@ function drawPhoto() {
       );
     const nearest = [...ids].sort((a, b) => dist(a) - dist(b))[0];
     if (dist(nearest) < 59) choose(nearest);
+    else clearSelection();
   };
 }
 function list() {
@@ -326,7 +332,7 @@ function list() {
                         parts[id].name +
                         grow +
                         (book.notes[id] ? icon(NotebookPen, 14) : ''),
-                      'item' + (id === current ? ' on' : ''),
+                      'item' + (picked && id === current ? ' on' : ''),
                     ),
                   )
                   .join('')
@@ -343,17 +349,12 @@ function list() {
   }
 }
 function heading(name: string) {
-  return '<div class="row heading">' + name + grow + tool('link', Link2, 'Скопировать ссылку') + '</div>';
+  return '<div class="row heading">' + name + grow + '</div>';
 }
 function overview() {
   const p = parts[current];
-  panel.innerHTML = `<div class="row heading catalog-heading">Детали <div class="badge">${ids.length}</div>${grow}${tool('link', Link2, 'Скопировать ссылку')}</div>
- <div class="looks">${tool('link', Link2, 'Скопировать ссылку')}<div class="seg shots">
-  ${button('shot:all', 'Общий вид', shot === 'all' ? 'on' : '')}
-  ${button('shot:damper', 'Демпфер', shot === 'damper' ? 'on' : '')}
-  ${button('shot:tail', 'Сзади', shot === 'tail' ? 'on' : '')}
- </div>
- <div class="row config">Подвеска${grow}<div class="seg">
+  panel.innerHTML = `<div class="row heading catalog-heading">Детали <div class="badge">${ids.length}</div>${grow}</div>
+ <div class="looks"><div class="row config">Подвеска${grow}<div class="seg">
  ${button('kit:standard', 'Базовая', adjustable ? '' : 'on')}
  ${button('kit:rebound', 'REBOUND', adjustable ? 'on' : '', 'Сменная подвеска с регулировкой отбоя')}</div></div></div>
  <label class="field">${icon(Search, 17)}<input type="search" placeholder="Найти деталь" aria-label="Найти деталь"></label>
@@ -446,7 +447,7 @@ function updateLink() {
     ...(shot !== 'all' ? { shot } : {}),
     view: mode === 0 && photoMode ? 'photo' : ['overview', '3d', 'service'][mode],
     ...(editing ? { scope: isolated ? 'rear' : 'all', spread: String(factor) } : {}),
-    ...(solo ? { solo: '1' } : {}),
+    ...(solo ? { solo: '1', ...(detail?.section ? { section: detail.section } : {}) } : {}),
   }).toString();
   history.replaceState(null, '', url);
 }
@@ -462,51 +463,103 @@ function resetView() {
     engine?.reset();
     spin = false;
     engine?.spin(false);
-    get('[data-action=spin]')?.classList.remove('on');
+    drawTools(true);
   } else drawPhoto();
 }
 function closeTools() {
   get('#view-menu').hidden = true;
   get('#view-menu').replaceChildren();
   document
-    .querySelectorAll('.rail [aria-expanded]')
+    .querySelectorAll('[aria-controls=view-menu]')
     .forEach((el) => el.setAttribute('aria-expanded', 'false'));
 }
 function drawTools(three: boolean) {
   const item = (action: string, image: IconNode, title: string, on = false) =>
     button(action, icon(image, 18) + title, 'view-item' + (on ? ' on' : ''));
+  get('#picker').hidden = solo;
   get('#tools').innerHTML =
-    '<div class="rail">' +
-    item('labels', Tags, 'Метки', labels) +
-    item('views', ArrowLeftRight, 'Ракурс') +
-    item('more', Ellipsis, 'Ещё') +
-    '</div><div id="view-menu" hidden></div>';
-  get('.rail [data-action=labels]').setAttribute('aria-pressed', String(labels));
-  for (const name of ['views', 'more']) {
-    const trigger = get('.rail [data-action=' + name + ']');
+    (solo
+      ? button('return', icon(ArrowLeft, 17) + 'Назад', 'back-control')
+      : '<div class="rail">' +
+        item(
+          'labels',
+          Tags,
+          filter === 'off' || filter === 'all' ? 'Метки' : filters[filter],
+          filter !== 'off',
+        ) +
+        '</div>') +
+    (three
+      ? button(
+          'spin',
+          icon(spin ? Pause : Orbit, 23),
+          'spin-control' + (spin ? ' on' : ''),
+          spin ? 'Остановить вращение' : 'Автовращение',
+        )
+      : '') +
+    '<div id="view-menu" hidden></div>';
+  if (three) get('.spin-control').setAttribute('aria-pressed', String(spin));
+  if (solo) return;
+  for (const name of ['views', 'labels']) {
+    const trigger = get('[data-action=' + name + ']');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', 'view-menu');
     trigger.onclick = () => {
       const open = trigger.getAttribute('aria-expanded') === 'true';
       closeTools();
+      palette(false);
       if (open) return;
       const menu = get('#view-menu');
+      menu.classList.toggle('views', name === 'views');
       menu.innerHTML =
         name === 'views'
-          ? item('reset', Scan, 'Общий вид') +
+          ? item('reset', Scan, 'Общий вид', shot === 'all') +
             item('side', ArrowLeftRight, 'Вид сбоку') +
-            (mode === 0 ? item('shot:damper', Focus, 'Демпфер') + item('shot:tail', Focus, 'Сзади') : '')
-          : (three
-              ? item('focus', Focus, 'Приблизить деталь') +
-                item('solo', BoxSelect, solo ? 'Показать сборку' : 'Только деталь', solo) +
-                item('spin', Orbit, spin ? 'Остановить' : 'Автовращение', spin)
-              : '') +
-            item('link', Link2, 'Скопировать ссылку') +
-            item('help', NotebookPen, 'Помощь');
+            (mode === 0
+              ? item('shot:damper', Focus, 'Демпфер', shot === 'damper') +
+                item('shot:tail', Focus, 'Сзади', shot === 'tail')
+              : '')
+          : Object.entries(filters)
+              .map(([id, title]) =>
+                item('filter:' + id, id === filter ? Check : Tags, title, id === filter),
+              )
+              .join('');
       menu.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
     };
   }
+}
+let detail = solo
+  ? markers.find((m) => m.id === current && m.section === hash.get('section'))
+  : undefined;
+let prior:
+  { current: Id; picked: boolean; photoMode: boolean; shot: string; activeGroup: number } | undefined;
+function openDetail(marker: Marker) {
+  prior = { current, picked, photoMode, shot, activeGroup };
+  detail = marker;
+  current = marker.id;
+  activeGroup = parts[current].group;
+  solo = picked = true;
+  photoMode = spin = false;
+  engine?.spin(false);
+  draw();
+}
+function leaveDetail() {
+  solo = spin = false;
+  engine?.spin(false);
+  if (prior) ({ current, picked, photoMode, shot, activeGroup } = prior);
+  else picked = false;
+  prior = detail = undefined;
+  draw();
+}
+function clearSelection() {
+  if (solo) {
+    if (prior) prior.picked = false;
+    leaveDetail();
+    return;
+  }
+  if (!picked) return;
+  picked = pendingPivot = false;
+  draw();
 }
 function draw() {
   panel.classList.remove('searching');
@@ -533,7 +586,7 @@ function draw() {
   updateDrawer();
   get('footer').innerHTML =
     '<div class="row"><i class="dot"></i>Blade GT II</div><span>' +
-    parts[current].name +
+    (solo ? (detail?.name ?? parts[current].name) : parts[current].name) +
     '</span>' +
     grow +
     (three
@@ -544,7 +597,11 @@ function draw() {
     '</span>';
   get('#caption').innerHTML =
     '<h1>' +
-    (solo ? parts[current].name : editing && isolated ? 'Задний узел' : 'Teverun Blade GT II') +
+    (solo
+      ? (detail?.name ?? parts[current].name)
+      : editing && isolated
+        ? 'Задний узел'
+        : 'Teverun Blade GT II') +
     '</h1><div class="soft small">' +
     (solo
       ? 'Отдельная деталь'
@@ -556,15 +613,17 @@ function draw() {
     '</div>';
   photo.hidden = three;
   scene.hidden = !three;
-  stage.classList.toggle('macro', shot !== 'all');
+  stage.classList.toggle('macro', !solo && shot !== 'all');
+  stage.classList.toggle('solo', solo);
   stage.classList.toggle('three', three);
-  if (labels && picked)
+  if (!solo && filter !== 'off' && picked)
     get('#caption .small').textContent = numberOf(current) + ' · ' + parts[current].name;
-  drawTools(three);
-  get('#player').innerHTML = editing
-    ? `<div class="player row">${button('animate', factor ? 'Собрать' : 'Разобрать', 'sub')}<input type="range" min="0" max="100" aria-label="Разведение" value="${factor}" id="factor"><output>${factor} %</output></div>`
-    : '';
   sceneTools();
+  drawTools(three);
+  get('#player').innerHTML =
+    editing && !solo
+      ? `<div class="player row">${button('animate', factor ? 'Собрать' : 'Разобрать', 'sub')}<input type="range" min="0" max="100" aria-label="Разведение" value="${factor}" id="factor"><output>${factor} %</output></div>`
+      : '';
   [overview, editor, service][mode]();
   if (three) void load3D();
   else {
@@ -577,6 +636,10 @@ function clearShot() {
   shot = 'all';
 }
 function choose(id: Id) {
+  if (solo) {
+    solo = false;
+    prior = detail = undefined;
+  }
   current = id;
   activeGroup = parts[id].group;
   if (mode === 0) query = '';
@@ -629,7 +692,7 @@ function report() {
 document.addEventListener('click', async (e) => {
   const target = (e.target as Element).closest<HTMLElement>('[data-action]');
   if (!(e.target as Element).closest('#picker')) palette(false);
-  if (!target || !['views', 'more'].includes(target.dataset.action!)) closeTools();
+  if (!target || !['views', 'labels'].includes(target.dataset.action!)) closeTools();
   if (!target) return;
   const [action, arg] = target.dataset.action!.split(':');
   if (/^mode[012]$/.test(action)) {
@@ -684,6 +747,7 @@ document.addEventListener('click', async (e) => {
         background = book.background = arg;
         save();
         sceneTools();
+        drawTools(!photoMode);
         updateLink();
         get('.bg-toggle').focus();
       }
@@ -696,8 +760,8 @@ document.addEventListener('click', async (e) => {
     case 'ar':
       await startAR();
       break;
-    case 'focus':
-      engine?.focus();
+    case 'return':
+      leaveDetail();
       break;
     case 'side':
       if (shot !== 'all' || photoMode) {
@@ -707,18 +771,13 @@ document.addEventListener('click', async (e) => {
       }
       spin = false;
       engine?.spin(false);
-      get('[data-action=spin]')?.classList.remove('on');
+      drawTools(true);
       engine?.side();
       break;
     case 'spin':
       spin = !spin;
       engine?.spin(spin);
-      target.classList.toggle('on', spin);
-      break;
-    case 'solo':
-      clearShot();
-      solo = !solo;
-      draw();
+      drawTools(true);
       break;
     case 'fallback':
       mode = 0;
@@ -744,8 +803,8 @@ document.addEventListener('click', async (e) => {
       query = '';
       overview();
       break;
-    case 'labels':
-      labels = book.labels = !labels;
+    case 'filter':
+      filter = book.filter = arg as Filter;
       save();
       draw();
       break;
@@ -795,14 +854,6 @@ document.addEventListener('click', async (e) => {
         target.removeAttribute('disabled');
       }
       break;
-    case 'link':
-      try {
-        await navigator.clipboard.writeText(location.href);
-        notice('Ссылка на деталь скопирована');
-      } catch {
-        window.prompt('Ссылка на деталь', location.href);
-      }
-      break;
     case 'clear':
       book.checks[current] = [];
       save();
@@ -812,7 +863,7 @@ document.addEventListener('click', async (e) => {
       report();
       break;
     case 'help':
-      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие выделяет деталь без перемещения камеры. Вращение идёт вокруг неё. Двойное нажатие приближает. «Метки» показывает номера всех деталей. Номера соответствуют списку внизу. «Камера» накладывает модель на видео без привязки к полу и позволяет выбрать доступный объектив. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
+      dialog.innerHTML = `<h2>Teverun Blade GT II</h2><p>Вращайте модель мышью или пальцем, меняйте масштаб колесом или двумя пальцами. Одно нажатие выделяет деталь без перемещения камеры. Вращение идёт вокруг неё. Двойное нажатие приближает. Нажмите на фон, чтобы снять выделение. «Метки» открывает выбор группы. Номера соответствуют списку внизу. Нажмите на метку для отдельного просмотра, затем «Назад» для возврата к прежнему ракурсу. «Камера» накладывает модель на видео без привязки к полу и позволяет выбрать доступный объектив. В WebXR направьте камеру на пол и коснитесь экрана, чтобы поставить самокат. Повторное касание переносит его. В режиме «Фото» можно сверить внешний вид с изображением Teverun. Нажмите на компонент, чтобы настроить его движение.</p>
  <p>REBOUND — вариант сменной передней и задней подвески с регулировкой отбоя. Для сравнения откройте «Сзади» и переключите подвеску. Отдельный ракурс «Демпфер» показывает рулевой узел.</p><p>Схема иллюстративная. Положение внутренних узлов условное. Не используйте размеры и порядок раздвижения для ремонта.</p>
  <p>В разделе «Сервис» можно отметить проверки и записать наблюдения. Для переноса записей скачайте текстовый отчёт.</p>
  <p>Свои модели можно открыть в <a href="../">3D-редакторе</a>.</p>
@@ -882,16 +933,22 @@ document.addEventListener('keydown', (e) => {
       get('.bg-toggle').focus();
       return;
     }
+    if (solo) {
+      leaveDetail();
+      return;
+    }
     clearShot();
-    solo = false;
     cameraView.close();
     spin = false;
     engine?.spin(false);
     draw();
     engine?.reset();
   }
-  if (e.code === 'KeyF') engine?.focus();
-  if (e.code === 'KeyR') resetView();
+  if (e.code === 'KeyF' && !solo) engine?.focus();
+  if (e.code === 'KeyR') {
+    if (solo) leaveDetail();
+    else resetView();
+  }
 });
 function updateDrawer() {
   const grip = get('#grip');

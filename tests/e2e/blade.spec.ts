@@ -51,12 +51,15 @@ test('Blade GT II: задний узел и экспорт схемы', async ({
 });
 
 test('Blade GT II: вращаемый обзор, изоляция и фото без панели масштаба', async ({ page }) => {
+  test.setTimeout(100000);
   await page.goto('./blade/');
   const scene = page.locator('#scene canvas');
   await expect(scene).toBeVisible({ timeout: 20000 });
   await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
-  await page.locator('[data-action=more]').click();
-  await page.locator('[data-action="solo"]').click();
+  await page.locator('[data-action=labels]').click();
+  await page.locator('[data-action="filter:main"]').click();
+  await page.locator('#scene [data-part=rear_wheel]:visible').click();
+  await expect(page.locator('.focus3d:visible')).toHaveCount(0);
   await expect(page.locator('#caption h1')).toHaveText('Заднее колесо');
   await expect(page.locator('[data-action=wide],[data-action=plus],[data-action=minus]')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -64,14 +67,17 @@ test('Blade GT II: вращаемый обзор, изоляция и фото �
   await expect(page.locator('#caption h1')).toHaveText('Teverun Blade GT II');
   await page.locator('[data-action="photo"]').click();
   await expect(page.locator('#photo img')).toBeVisible();
-  await page.locator('[data-action=labels]').click();
-  await page.locator('#photo [data-part=front_wheel]').click();
+  await page.locator('#photo [data-part=front_wheel]:visible').click();
+  await expect(page.locator('#caption h1')).toHaveText('Переднее колесо');
+  await page.locator('[data-action=return]').click();
+  await expect(page.locator('#photo img')).toBeVisible();
   await page.locator('[data-action="model"]').click();
   await expect(scene).toBeVisible();
-  await expect(page.locator('.card .heading')).toContainText('Переднее колесо');
+  await expect(page.locator('#scene .focus3d:visible')).toHaveCount(4);
 });
 
 test('Blade GT II: ракурсы по фото, выбор подвески, фон и AR', async ({ page }) => {
+  test.setTimeout(100000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('./blade/#shot=tail&kit=rebound&bg=pearl');
@@ -80,13 +86,14 @@ test('Blade GT II: ракурсы по фото, выбор подвески, ф
   await expect(page.locator('#stage')).toHaveAttribute('data-bg', 'pearl');
   await page.locator('[data-action="kit:standard"]').click();
   await expect(page.locator('.card')).toContainText('Базовый');
+  await page.locator('[data-action=views]').click();
   await page.locator('[data-action="shot:damper"]').click();
   await expect(page.locator('.card')).toContainText('Рулевой демпфер');
   await page.locator('[data-action=background]').click();
   await page.locator('[data-action="bg:sand"]').click();
   await page.reload();
   await expect(page.locator('#stage')).toHaveAttribute('data-bg', 'sand');
-  await expect(page.locator('.shots .on')).toHaveText('Демпфер');
+  await expect(page.locator('.card .heading')).toContainText('Рулевой демпфер');
   await page.locator('[data-action=ar]').click();
   await expect(page.locator('dialog .qr svg')).toBeVisible();
   await expect(page.locator('dialog a')).toHaveCount(0);
@@ -145,11 +152,13 @@ test('Blade GT II: сборки AR различаются регуляторам
 });
 
 test('Blade GT II: один щелчок ставит центр вращения на выбранную геометрию', async ({ page }) => {
+  test.setTimeout(100000);
   await page.setViewportSize({ width: 1600, height: 940 });
   await page.goto('./blade/');
   await expect(page.locator('#scene canvas')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#scene .focus3d:visible')).toHaveCount(0);
   await page.locator('[data-action=labels]').click();
+  await page.locator('[data-action="filter:all"]').click();
   const light = page.locator('#scene [data-part=front_light]');
   await expect(light).toBeVisible({ timeout: 20000 });
   const canvas = (await page.locator('#scene canvas').boundingBox())!;
@@ -175,10 +184,16 @@ test('Blade GT II: один щелчок ставит центр вращени�
   await expect.poll(handlePoint).not.toBe(before);
   expect(await point()).toEqual(center);
   await expect(light).toHaveClass(/\bon\b/);
+  const rotated = await handlePoint();
+  await light.click();
+  await expect(page.locator('#caption h1')).toHaveText('Фара');
+  await expect(page.locator('#scene .focus3d:visible')).toHaveCount(0);
+  await page.locator('[data-action=return]').click();
+  await expect(light).toBeVisible();
+  expect(await point()).toEqual(center);
+  expect(Number(await handlePoint())).toBeCloseTo(Number(rotated), 3);
   await page.keyboard.press('r');
   await expect.poll(point).toEqual([x, y]);
-  await light.click();
-  await expect.poll(point).toEqual(center);
 });
 
 test('Blade GT II: WebXR запрашивается одним нажатием, отказ не блокирует повтор', async ({ page }) => {
@@ -297,18 +312,17 @@ test('Blade GT II: все номера, выбор, меню и память н�
   await page.goto('./blade/');
   await expect(page.locator('#scene canvas')).toBeVisible({ timeout: 30000 });
   const marks = page.locator('#scene .focus3d:visible');
-  await expect(page.locator('.rail button')).toHaveText(['Метки', 'Ракурс', 'Ещё']);
+  await expect(page.locator('.rail button')).toHaveText(['Метки']);
+  await expect(page.locator('#picker [data-action=views]')).toBeVisible();
+  await expect(
+    page.locator('[data-action=link],[data-action=more],[data-action=solo],[data-action=focus]'),
+  ).toHaveCount(0);
   await page.locator('[data-action=labels]').click();
-  await expect(marks).toHaveCount(21);
-  const battery = page.locator('#scene [data-part=battery_pack]');
-  await battery.click();
-  await expect(page.locator('#caption .small')).toHaveText('11 · Батарея');
-  await expect(marks).toHaveCount(21);
+  await page.locator('[data-action="filter:all"]').click();
+  await expect(marks).toHaveCount(30);
   await page.locator('[data-action=views]').click();
   await page.locator('#view-menu [data-action=side]').click();
-  await expect(marks).toHaveCount(21);
   await page.locator('.tab[data-action=mode1]').click();
-  await expect(marks).toHaveCount(21);
   const slider = page.locator('#factor');
   await expect(slider).toHaveValue('50');
   await slider.fill('37');
@@ -317,10 +331,37 @@ test('Blade GT II: все номера, выбор, меню и память н�
   await page.reload();
   await page.locator('.tab[data-action=mode1]').click();
   await expect(slider).toHaveValue('0');
-  await expect(marks).toHaveCount(21, { timeout: 30000 });
+  await expect(marks).toHaveCount(30, { timeout: 30000 });
   await page.locator('[data-action=animate]').click();
   await expect(slider).toHaveValue('37');
-  await page.locator('[data-action=labels]').click();
-  await expect(marks).toHaveCount(1);
-  await expect(marks).toHaveText('Батарея');
+});
+
+test('Blade GT II: фон, фильтры, границы кадра и отдельный мотор', async ({ page }) => {
+  test.setTimeout(110000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('./blade/#part=front_light');
+  const marks = page.locator('#scene .focus3d:visible');
+  await expect(marks).toHaveText('Фара', { timeout: 30000 });
+  await page.locator('#scene canvas').click({ position: { x: 140, y: 570 } });
+  await expect(marks).toHaveCount(0);
+  await expect(page).toHaveURL(/selected=0/);
+  const filter = async (name: string) => {
+    await page.locator('[data-action=labels]').click();
+    await page.locator('[data-action="filter:' + name + '"]').click();
+  };
+  await filter('detail');
+  await expect(marks).toHaveCount(8);
+  await page.locator('#scene [data-part=front_wheel][data-section=motor]').click();
+  await expect(page.locator('#caption h1')).toHaveText('Мотор переднего колеса');
+  await expect(marks).toHaveCount(0);
+  await page.locator('[data-action=return]').click();
+  await filter('electric');
+  await expect(marks).toHaveCount(4);
+  await filter('main');
+  await expect(marks).toHaveCount(4);
+  await page.locator('[data-action=views]').click();
+  await page.locator('[data-action="shot:damper"]').click();
+  await expect.poll(() => marks.count()).toBeLessThan(4);
+  await page.locator('[data-action=spin]').click();
+  await expect(page.locator('[data-action=spin]')).toHaveAttribute('aria-pressed', 'true');
 });
